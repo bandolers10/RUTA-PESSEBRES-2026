@@ -1094,6 +1094,42 @@ class PessebresDB {
     return this.getPoints().find(p => p.id === id);
   }
 
+  getPointCreatorsMap() {
+    try {
+      const key = this.isDemo ? 'pessebres_demo_point_creators' : 'pessebres_point_creators';
+      return JSON.parse(localStorage.getItem(key) || '{}');
+    } catch (e) {
+      return {};
+    }
+  }
+
+  registerPointCreator(pointId, user) {
+    if (!pointId || !user) return;
+    try {
+      const key = this.isDemo ? 'pessebres_demo_point_creators' : 'pessebres_point_creators';
+      const map = this.getPointCreatorsMap();
+      map[pointId] = { userId: user.id, username: user.username };
+      localStorage.setItem(key, JSON.stringify(map));
+    } catch (e) {}
+  }
+
+  canUserEditPointAuthors(user, point) {
+    if (!user || !point) return false;
+    if (user.role === 'ADMIN' || (user.username && user.username.toLowerCase() === 'admin')) return true;
+    const creators = this.getPointCreatorsMap();
+    const rec = creators[point.id];
+    if (rec) {
+      if (rec.userId && rec.userId === user.id) return true;
+      if (rec.username && normalizeText(rec.username) === normalizeText(user.username)) return true;
+    }
+    const sub = normalizeText(point.submitted_by || '');
+    const uNorm = normalizeText(user.username || '');
+    if (!sub || !uNorm) return false;
+    if (sub === uNorm) return true;
+    const parts = sub.split(/(?:,|\/|&|\+|\bi\b)/).map(s => s.trim()).filter(Boolean);
+    return parts.includes(uNorm);
+  }
+
   async addPoint(data) {
     const points = this.getPoints();
     const newPoint = {
@@ -1109,6 +1145,11 @@ class PessebresDB {
     };
     points.push(newPoint);
     localStorage.setItem(DB_KEYS.POINTS, JSON.stringify(points));
+
+    const currentUser = this.getCurrentUser();
+    if (currentUser) {
+      this.registerPointCreator(newPoint.id, currentUser);
+    }
 
     if (!this.isDemo && this.isCloudEnabled && this.supabase) {
       await this.supabase.from('nativity_points').insert([newPoint]);
@@ -1139,13 +1180,18 @@ class PessebresDB {
     const points = this.getPoints();
     const index = points.findIndex(p => p.id === id);
     if (index !== -1) {
+      const nextSubmittedBy = updatedData.submitted_by !== undefined
+        ? (updatedData.submitted_by.trim() || 'Anònim')
+        : (points[index].submitted_by || 'Anònim');
+
       points[index] = {
         ...points[index],
-        name: updatedData.name.trim(),
+        name: updatedData.name !== undefined ? updatedData.name.trim() : points[index].name,
         municipality: updatedData.municipality ? updatedData.municipality.trim() : (points[index].municipality || 'Sant Feliu Sasserra'),
-        latitude: parseFloat(updatedData.latitude),
-        longitude: parseFloat(updatedData.longitude),
-        description: updatedData.description ? updatedData.description.trim() : '',
+        latitude: updatedData.latitude !== undefined ? parseFloat(updatedData.latitude) : points[index].latitude,
+        longitude: updatedData.longitude !== undefined ? parseFloat(updatedData.longitude) : points[index].longitude,
+        description: updatedData.description !== undefined ? updatedData.description.trim() : (points[index].description || ''),
+        submitted_by: nextSubmittedBy,
         status: updatedData.status || points[index].status
       };
       localStorage.setItem(DB_KEYS.POINTS, JSON.stringify(points));
@@ -1157,6 +1203,7 @@ class PessebresDB {
           latitude: points[index].latitude,
           longitude: points[index].longitude,
           description: points[index].description,
+          submitted_by: points[index].submitted_by,
           status: points[index].status
         }).eq('id', id);
       }

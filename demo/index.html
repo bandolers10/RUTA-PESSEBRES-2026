@@ -156,8 +156,8 @@
           </div>
 
           <div class="form-group">
-            <label class="form-label" for="add-proposer">Nom de qui el proposa *</label>
-            <input type="text" id="add-proposer" class="form-input" placeholder="El teu nom" required readonly>
+            <label class="form-label" for="add-proposer">Autor/s del pessebre *</label>
+            <input type="text" id="add-proposer" class="form-input" placeholder="Ex: Joan, Maria i Pere / Família Serra..." required>
           </div>
 
           <div class="form-actions">
@@ -370,23 +370,27 @@
       <div class="modal-body">
         <form id="form-edit-pessebre">
           <input type="hidden" id="edit-id">
-          <div class="form-group">
+          <div class="form-group" id="edit-group-name">
             <label class="form-label" for="edit-name">Nom del pessebre *</label>
             <input type="text" id="edit-name" class="form-input" required>
           </div>
           <input type="hidden" id="edit-municipality" value="Sant Feliu Sasserra">
-          <div class="form-group">
+          <div class="form-group" id="edit-group-coords">
             <label class="form-label">Coordenades (Latitud, Longitud) *</label>
             <div style="display:flex; gap:10px;">
               <input type="number" step="any" id="edit-lat" class="form-input" placeholder="Latitud" required>
               <input type="number" step="any" id="edit-lng" class="form-input" placeholder="Longitud" required>
             </div>
           </div>
-          <div class="form-group">
+          <div class="form-group" id="edit-group-description">
             <label class="form-label" for="edit-description">Descripció</label>
             <textarea id="edit-description" class="form-textarea" rows="3"></textarea>
           </div>
-          <div class="form-group">
+          <div class="form-group" id="edit-group-proposer">
+            <label class="form-label" for="edit-proposer">Autor/s del pessebre *</label>
+            <input type="text" id="edit-proposer" class="form-input" placeholder="Ex: Joan, Maria i Pere / Família Serra..." required>
+          </div>
+          <div class="form-group" id="edit-group-status">
             <label class="form-label" for="edit-status">Estat *</label>
             <select id="edit-status" class="form-select">
               <option value="APPROVED">APPROVED (Aprovat)</option>

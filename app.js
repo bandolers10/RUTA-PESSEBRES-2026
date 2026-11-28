@@ -330,6 +330,23 @@ document.addEventListener('DOMContentLoaded', () => {
         }
       }
 
+      const isAdminUser = Boolean(currentUser && (currentUser.role === 'ADMIN' || (currentUser.username && currentUser.username.toLowerCase() === 'admin')));
+      const canEditAuthors = Boolean(currentUser && window.db.canUserEditPointAuthors && window.db.canUserEditPointAuthors(currentUser, point));
+      const hasPublicAuthor = Boolean(point.submitted_by && !['Organització', 'admin', 'Oficial', 'Anònim'].includes(point.submitted_by));
+
+      let authorRowHtml = '';
+      if (hasPublicAuthor || (canEditAuthors && !isAdminUser)) {
+        const displayAuthor = hasPublicAuthor ? point.submitted_by : (point.submitted_by || 'Anònim');
+        authorRowHtml = `
+          <div class="pessebre-popup-author" style="display:flex; align-items:center; justify-content:space-between; gap:6px; flex-wrap:wrap;">
+            <span>👤 Autor/s: <strong>${escapeHTML(displayAuthor)}</strong></span>
+            ${canEditAuthors && !isAdminUser ? `
+              <button type="button" class="btn-popup-edit-authors" onclick="openEditAuthorsModal('${point.id}')" style="background:#fdfbf7; border:1px solid #7a1a12; color:#7a1a12; font-size:0.7rem; font-weight:700; padding:2px 7px; border-radius:4px; cursor:pointer;">✏️ Editar autors</button>
+            ` : ''}
+          </div>
+        `;
+      }
+
       const popupContent = `
         <div class="pessebre-popup">
           <div class="pessebre-popup-header">
@@ -337,17 +354,13 @@ document.addEventListener('DOMContentLoaded', () => {
             <h3 class="pessebre-popup-title">${escapeHTML(point.name)}</h3>
           </div>
           ${point.description ? `<p class="pessebre-popup-desc">"${escapeHTML(point.description)}"</p>` : ''}
-          ${point.submitted_by && !['Organització', 'admin', 'Oficial', 'Anònim'].includes(point.submitted_by) ? `
-            <div class="pessebre-popup-author">
-              👤 Proposat per <strong>@${escapeHTML(point.submitted_by)}</strong>
-            </div>
-          ` : ''}
+          ${authorRowHtml}
           <div class="pessebre-popup-stats">
             👥 <span><strong>${visitCount}</strong> persones hi han anat</span>
           </div>
           ${ratingSectionHtml}
           ${actionButtonsHtml}
-          ${currentUser && currentUser.role === 'ADMIN' ? `
+          ${isAdminUser ? `
             <div class="pessebre-popup-admin-actions" style="margin-top:10px; padding-top:8px; border-top:1px dashed rgba(122,26,18,0.3); display:flex; gap:6px; justify-content:flex-end;">
               <button type="button" class="btn-popup-admin-edit" onclick="adminOpenEditModal('${point.id}')" style="background:#fdfbf7; border:1px solid #7a1a12; color:#7a1a12; font-size:0.75rem; font-weight:700; padding:4px 8px; border-radius:3px; cursor:pointer;">✏️ EDITAR</button>
               <button type="button" class="btn-popup-admin-delete" onclick="adminDeletePoint('${point.id}')" style="background:#fee; border:1px solid #c00; color:#c00; font-size:0.75rem; font-weight:700; padding:4px 8px; border-radius:3px; cursor:pointer;">🗑️ ELIMINAR</button>
@@ -583,6 +596,15 @@ document.addEventListener('DOMContentLoaded', () => {
   // 7. ENVIAMENT DEL FORMULARI "AFEGEIX UN PESSEBRE"
   const formAddPessebre = document.getElementById('form-add-pessebre');
   const btnOpenAddPessebre = document.getElementById('btn-open-add-pessebre');
+  const addProposerInput = document.getElementById('add-proposer');
+
+  if (addProposerInput) {
+    addProposerInput.readOnly = false;
+    addProposerInput.removeAttribute('readonly');
+    addProposerInput.addEventListener('input', () => {
+      delete addProposerInput.dataset.prefilledFor;
+    });
+  }
 
   btnOpenAddPessebre.addEventListener('click', () => {
     const currentUser = window.db.getCurrentUser();
@@ -592,8 +614,16 @@ document.addEventListener('DOMContentLoaded', () => {
       return;
     }
     const propInput = document.getElementById('add-proposer');
-    propInput.value = currentUser.username;
-    propInput.readOnly = true;
+    if (propInput) {
+      propInput.readOnly = false;
+      propInput.removeAttribute('readonly');
+      const isFreshOrSamePrefill = !propInput.value.trim() ||
+        (propInput.dataset.prefilledFor && propInput.dataset.prefilledFor !== currentUser.username);
+      if (isFreshOrSamePrefill) {
+        propInput.value = currentUser.role === 'ADMIN' ? '' : currentUser.username;
+        propInput.dataset.prefilledFor = currentUser.username;
+      }
+    }
     showModal('modal-add-pessebre');
   });
 
@@ -622,6 +652,7 @@ document.addEventListener('DOMContentLoaded', () => {
     });
 
     formAddPessebre.reset();
+    if (addProposerInput) delete addProposerInput.dataset.prefilledFor;
     document.getElementById('add-coords-display').value = '';
     document.getElementById('add-lat').value = '';
     document.getElementById('add-lng').value = '';
@@ -1108,8 +1139,41 @@ document.addEventListener('DOMContentLoaded', () => {
         }
       }
 
-      // Llista de visitats al modal
+      // Llista de pessebres creats per l'usuari (amb opció d'editar els autors en qualsevol moment)
       const visitedUl = document.getElementById('profile-visited-ul');
+      if (visitedUl && visitedUl.parentNode) {
+        let createdSection = document.getElementById('profile-created-section');
+        if (!createdSection) {
+          createdSection = document.createElement('div');
+          createdSection.id = 'profile-created-section';
+          createdSection.style.marginBottom = '14px';
+          visitedUl.parentNode.insertBefore(createdSection, visitedUl.parentNode.firstChild);
+        }
+        const myCreatedPoints = !isAdminUser && window.db.canUserEditPointAuthors
+          ? window.db.getPoints().filter(pt => window.db.canUserEditPointAuthors(currentUser, pt))
+          : [];
+        if (myCreatedPoints.length === 0) {
+          createdSection.style.display = 'none';
+          createdSection.innerHTML = '';
+        } else {
+          createdSection.style.display = 'block';
+          const itemsHtml = myCreatedPoints.map(pt => `
+            <li class="visited-list-item" style="display:flex; justify-content:space-between; align-items:center; gap:8px; padding:8px 10px;">
+              <div style="min-width:0;">
+                <strong style="display:block; font-size:0.86rem;">🎄 ${escapeHTML(pt.name)}</strong>
+                <div style="font-size:0.76rem; color:#6b5341; margin-top:2px;">👤 Autor/s: <strong>${escapeHTML(pt.submitted_by || 'Anònim')}</strong></div>
+              </div>
+              <button type="button" onclick="openEditAuthorsModal('${pt.id}')" style="background:#fdfbf7; border:1px solid #7a1a12; color:#7a1a12; font-size:0.72rem; font-weight:700; padding:4px 8px; border-radius:6px; cursor:pointer; white-space:nowrap; flex-shrink:0;">✏️ Editar autors</button>
+            </li>
+          `).join('');
+          createdSection.innerHTML = `
+            <div class="auth-visited-header" style="margin-bottom:6px;">Els teus pessebres creats (${myCreatedPoints.length})</div>
+            <ul class="visited-list" style="margin-bottom:8px;">${itemsHtml}</ul>
+          `;
+        }
+      }
+
+      // Llista de visitats al modal
       if (visitedUl) {
         visitedUl.innerHTML = '';
         if (userVisits.length === 0) {
@@ -1489,9 +1553,66 @@ document.addEventListener('DOMContentLoaded', () => {
     }
   };
 
+  let isAuthorsOnlyEditMode = false;
+
+  function configureEditModalFields(authorsOnly) {
+    isAuthorsOnlyEditMode = Boolean(authorsOnly);
+    const groupCoords = document.getElementById('edit-group-coords');
+    const groupDesc = document.getElementById('edit-group-description');
+    const groupStatus = document.getElementById('edit-group-status');
+    const nameInput = document.getElementById('edit-name');
+    const modalTitle = document.querySelector('#modal-edit-pessebre .modal-title');
+
+    if (isAuthorsOnlyEditMode) {
+      if (groupCoords) groupCoords.style.display = 'none';
+      if (groupDesc) groupDesc.style.display = 'none';
+      if (groupStatus) groupStatus.style.display = 'none';
+      if (nameInput) nameInput.readOnly = true;
+      if (modalTitle) modalTitle.innerHTML = '<span>✏️</span> Editar Autor/s del Pessebre';
+    } else {
+      if (groupCoords) groupCoords.style.display = '';
+      if (groupDesc) groupDesc.style.display = '';
+      if (groupStatus) groupStatus.style.display = '';
+      if (nameInput) nameInput.readOnly = false;
+      if (modalTitle) modalTitle.innerHTML = '<span>✏️</span> Editar Pessebre';
+    }
+  }
+
+  window.openEditAuthorsModal = function(id) {
+    const pt = window.db.getPointById(id);
+    const currentUser = window.db.getCurrentUser();
+    if (!pt || !currentUser) return;
+    if (!window.db.canUserEditPointAuthors(currentUser, pt)) {
+      showToast('⚠️ Només el creador o un administrador pot editar els autors d\'aquest pessebre.');
+      return;
+    }
+
+    configureEditModalFields(true);
+
+    document.getElementById('edit-id').value = pt.id;
+    document.getElementById('edit-name').value = pt.name;
+    document.getElementById('edit-municipality').value = pt.municipality || 'Sant Feliu Sasserra';
+    document.getElementById('edit-lat').value = pt.latitude;
+    document.getElementById('edit-lng').value = pt.longitude;
+    document.getElementById('edit-description').value = pt.description || '';
+    const propEl = document.getElementById('edit-proposer');
+    if (propEl) propEl.value = pt.submitted_by || '';
+    document.getElementById('edit-status').value = pt.status;
+
+    showModal('modal-edit-pessebre');
+    setTimeout(() => {
+      if (propEl) {
+        propEl.focus();
+        propEl.select();
+      }
+    }, 100);
+  };
+
   window.adminOpenEditModal = function(id) {
     const pt = window.db.getPointById(id);
     if (!pt) return;
+
+    configureEditModalFields(false);
 
     document.getElementById('edit-id').value = pt.id;
     document.getElementById('edit-name').value = pt.name;
@@ -1499,6 +1620,8 @@ document.addEventListener('DOMContentLoaded', () => {
     document.getElementById('edit-lat').value = pt.latitude;
     document.getElementById('edit-lng').value = pt.longitude;
     document.getElementById('edit-description').value = pt.description || '';
+    const propEl = document.getElementById('edit-proposer');
+    if (propEl) propEl.value = pt.submitted_by || '';
     document.getElementById('edit-status').value = pt.status;
 
     showModal('modal-edit-pessebre');
@@ -1513,21 +1636,26 @@ document.addEventListener('DOMContentLoaded', () => {
     const lat = document.getElementById('edit-lat').value;
     const lng = document.getElementById('edit-lng').value;
     const description = document.getElementById('edit-description').value;
+    const propEl = document.getElementById('edit-proposer');
+    const submitted_by = propEl ? propEl.value : undefined;
     const status = document.getElementById('edit-status').value;
 
+    openPopupPointId = id;
     window.db.updatePoint(id, {
       name,
       municipality,
       latitude: lat,
       longitude: lng,
       description,
+      submitted_by,
       status
     });
 
     hideAllModals();
-    showToast('💾 Pessebre actualitzat correctament.');
-    renderApprovedMarkers();
+    showToast(isAuthorsOnlyEditMode ? '💾 Autor/s del pessebre actualitzats!' : '💾 Pessebre actualitzat correctament.');
+    renderApprovedMarkers(true);
     renderAdminPanel();
+    renderUserProfile();
   });
 
   // 11. TOAST NOTIFICACIONS
