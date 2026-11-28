@@ -720,8 +720,8 @@ document.addEventListener('DOMContentLoaded', () => {
     renderAdminPanel();
   });
 
-  // 8. RÀNQUINGS DE PARTICIPANTS (VISITES, RUTA COMPLETADA 100% I MAPA DE CALOR "D'ON VENIM")
-  let currentRankingType = 'visited'; // 'visited', 'completed' o 'origins'
+  // 8. PASSEIG DE LA FAMA (100% RUTA COMPLETADA AMB DATA), EN CURS (ACTUAL) I MAPA DE CALOR "D'ON VENIM"
+  let currentRankingType = 'completed'; // Per defecte s'obre el Passeig de la Fama ('completed'), 'visited' (En curs) o 'origins'
   const btnOpenRanking = document.getElementById('btn-open-ranking');
   const btnOpenHeatmap = document.getElementById('btn-open-heatmap');
   const rankingTabVisited = document.getElementById('ranking-tab-visited');
@@ -752,33 +752,52 @@ document.addEventListener('DOMContentLoaded', () => {
     if (rankingTabCompleted) rankingTabCompleted.classList.toggle('active', type === 'completed');
     if (rankingTabOrigins) rankingTabOrigins.classList.toggle('active', type === 'origins');
 
+    const fameBannerEl = document.getElementById('fame-header-banner');
+    const fameTitleEl = fameBannerEl ? fameBannerEl.querySelector('.fame-hall-title') : null;
+    const fameStarsEl = fameBannerEl ? fameBannerEl.querySelector('.fame-hall-stars') : null;
     const descEl = document.getElementById('ranking-desc');
+    const headerPosEl = document.getElementById('ranking-header-pos');
     const headerStatEl = document.getElementById('ranking-header-stat');
     const modalTitleEl = document.getElementById('modal-ranking-title');
 
     if (type === 'origins') {
       if (rankingViewUsers) rankingViewUsers.style.display = 'none';
       if (rankingViewOrigins) rankingViewOrigins.style.display = 'block';
-      if (descEl) descEl.textContent = "Mapa de calor i rànquing de les poblacions d'on vénen els participants de la Ruta dels Pessebres.";
+      if (fameBannerEl) fameBannerEl.style.display = 'none';
       if (modalTitleEl) modalTitleEl.innerHTML = "<span>🔥</span> D'on Venim · Mapa de Calor";
       renderOriginsHeatmapAndTable();
     } else {
       if (rankingViewUsers) rankingViewUsers.style.display = 'block';
       if (rankingViewOrigins) rankingViewOrigins.style.display = 'none';
+      if (fameBannerEl) fameBannerEl.style.display = 'block';
+
       if (type === 'completed') {
         const completedCount = window.db.getCompletedRouteUsers().length;
         const totalPts = window.db.getApprovedPoints().length;
-        if (modalTitleEl) modalTitleEl.innerHTML = "<span>🏅</span> Ruta Completada (100%)";
+        if (fameBannerEl) fameBannerEl.classList.remove('is-inprogress-mode');
+        if (fameStarsEl) fameStarsEl.textContent = '⭐ 🌟 ⭐';
+        if (fameTitleEl) fameTitleEl.textContent = 'PASSEIG DE LA FAMA · RUTA COMPLETADA';
+        if (modalTitleEl) modalTitleEl.innerHTML = "<span>🌟</span> Passeig de la Fama";
         if (descEl) {
           descEl.textContent = totalPts > 0
-            ? `Quadre d'Honor: ${completedCount} ${completedCount === 1 ? 'participant ha' : 'participants han'} completat tots els ${totalPts} pessebres de la ruta.`
-            : "Quadre d'Honor dels participants que han completat tota la ruta i la data en què ho han assolit.";
+            ? `El rànquing definitiu: ${completedCount} ${completedCount === 1 ? 'participant ja té' : 'participants ja tenen'} la seva estrella per haver validat tots els ${totalPts} pessebres, ordenats per la data en què han acabat la ruta.`
+            : "El rànquing definitiu dels participants que han validat tots els pessebres de la ruta i la data en què l'han completada.";
         }
-        if (headerStatEl) headerStatEl.textContent = 'Data 100% Completat';
+        if (headerPosEl) headerPosEl.textContent = 'Estrella';
+        if (headerStatEl) headerStatEl.textContent = 'Data de Finalització';
       } else {
-        if (modalTitleEl) modalTitleEl.innerHTML = "<span>🏆</span> Rànquing de Participants";
-        if (descEl) descEl.textContent = 'Classificació ordenada per pessebres visitats.';
-        if (headerStatEl) headerStatEl.textContent = 'Pessebres visitats';
+        const totalPts = window.db.getApprovedPoints().length;
+        if (fameBannerEl) fameBannerEl.classList.add('is-inprogress-mode');
+        if (fameStarsEl) fameStarsEl.textContent = '🚶 🎄 🚶';
+        if (fameTitleEl) fameTitleEl.textContent = 'EN CURS · COM ESTÀ ACTUALMENT LA GENT';
+        if (modalTitleEl) modalTitleEl.innerHTML = "<span>🚶</span> En Curs · Progrés Actual";
+        if (descEl) {
+          descEl.textContent = totalPts > 0
+            ? `Seguiment en viu mentre s'està fent la ruta (${totalPts} pessebres en total). Quan un participant els valida tots, passa al Passeig de la Fama!`
+            : "Seguiment en viu de quants pessebres porta validats actualment cada participant mentre fa la ruta.";
+        }
+        if (headerPosEl) headerPosEl.textContent = '#';
+        if (headerStatEl) headerStatEl.textContent = 'Progrés Actual';
       }
       renderRankingTable();
     }
@@ -786,7 +805,7 @@ document.addEventListener('DOMContentLoaded', () => {
 
   if (btnOpenRanking) {
     btnOpenRanking.addEventListener('click', () => {
-      switchRankingTab('visited');
+      switchRankingTab('completed');
       showModal('modal-ranking');
     });
   }
@@ -815,6 +834,7 @@ document.addEventListener('DOMContentLoaded', () => {
     if (!tbody) return;
     const currentUser = window.db.getCurrentUser();
     const isCompletedTab = currentRankingType === 'completed';
+    const totalApproved = window.db.getApprovedPoints().length;
     const leaderboard = isCompletedTab
       ? window.db.getCompletedRouteUsers()
       : window.db.getLeaderboard();
@@ -823,8 +843,8 @@ document.addEventListener('DOMContentLoaded', () => {
 
     if (leaderboard.length === 0) {
       const emptyMsg = isCompletedTab
-        ? 'Encara cap participant ha completat el 100% dels pessebres de la ruta. Sigues el primer a completar-los tots!'
-        : 'Encara no hi ha participants al rànquing. Sigues el primer a entrar!';
+        ? 'Encara cap participant ha arribat al Passeig de la Fama (100% dels pessebres). Valida tots els pessebres per inaugurar-lo! 🌟'
+        : 'Encara no hi ha participants en curs. Sigues el primer a començar la ruta!';
       tbody.innerHTML = `<tr><td colspan="3" style="text-align:center; color:var(--text-muted); padding:22px 14px;">${emptyMsg}</td></tr>`;
       return;
     }
@@ -835,24 +855,24 @@ document.addEventListener('DOMContentLoaded', () => {
         tr.classList.add('current-user-row');
       }
 
-      let rankDisplay = `#${item.rank}`;
-      if (item.rank === 1) rankDisplay = `<span class="rank-badge rank-1">🥇</span>`;
-      else if (item.rank === 2) rankDisplay = `<span class="rank-badge rank-2">🥈</span>`;
-      else if (item.rank === 3) rankDisplay = `<span class="rank-badge rank-3">🥉</span>`;
-
       const muniTag = item.municipality
         ? `<span class="ranking-muni-chip">📍 ${escapeHTML(item.municipality)}</span>`
         : '';
 
       if (isCompletedTab) {
+        let starBadge = `<span class="fame-star-badge">⭐ #${item.rank}</span>`;
+        if (item.rank === 1) starBadge = `<span class="fame-star-badge" style="background:linear-gradient(135deg,#ffe066,#f5b700); border-color:#b8860b;">🥇 #1</span>`;
+        else if (item.rank === 2) starBadge = `<span class="fame-star-badge" style="background:linear-gradient(135deg,#f3f4f6,#d1d5db); border-color:#9ca3af;">🥈 #2</span>`;
+        else if (item.rank === 3) starBadge = `<span class="fame-star-badge" style="background:linear-gradient(135deg,#fbd38d,#dd6b20); border-color:#c05621; color:#fff;">🥉 #3</span>`;
+
         const dateStr = formatCompletionDate(item.completedAt);
         tr.innerHTML = `
-          <td style="width: 64px;">${rankDisplay}</td>
+          <td style="width: 82px;">${starBadge}</td>
           <td>
             <div class="ranking-user-cell">
               <span class="ranking-user-main">
                 <strong>${escapeHTML(item.username)}</strong>
-                <span class="completed-100-pill">✓ ${item.visitsCount}/${item.totalRequired}</span>
+                <span class="completed-100-pill">🌟 ${item.visitsCount}/${item.totalRequired}</span>
                 ${currentUser && item.id === currentUser.id ? '<span style="font-size:0.78rem; color:var(--text-muted); font-weight:700; margin-left:3px;">(Tu)</span>' : ''}
               </span>
               ${muniTag}
@@ -863,18 +883,32 @@ document.addEventListener('DOMContentLoaded', () => {
           </td>
         `;
       } else {
+        const pct = totalApproved > 0 ? Math.min(100, Math.round((item.visitsCount / totalApproved) * 100)) : 0;
+        const isDone = totalApproved > 0 && item.visitsCount >= totalApproved;
+        const statusChip = isDone
+          ? `<span class="completed-100-pill" title="Ja és al Passeig de la Fama">🌟 Passeig de la Fama</span>`
+          : `<span style="font-size:0.73rem; color:#7a6555; font-weight:700;">🚶 En ruta (${pct}%)</span>`;
+
         tr.innerHTML = `
-          <td style="width: 64px;">${rankDisplay}</td>
+          <td style="width: 52px; font-weight:800; color:#7a6555;">#${item.rank}</td>
           <td>
             <div class="ranking-user-cell">
               <span class="ranking-user-main">
                 <strong>${escapeHTML(item.username)}</strong>
+                ${statusChip}
                 ${currentUser && item.id === currentUser.id ? '<span style="font-size:0.78rem; color:var(--text-muted); font-weight:700; margin-left:3px;">(Tu)</span>' : ''}
               </span>
               ${muniTag}
+              ${totalApproved > 0 ? `
+                <div class="inprogress-bar-wrap">
+                  <div class="inprogress-bar-fill ${isDone ? 'is-done' : ''}" style="width:${pct}%;"></div>
+                </div>
+              ` : ''}
             </div>
           </td>
-          <td style="font-weight: 800; color: var(--accent-red);">${item.visitsCount}</td>
+          <td style="font-weight: 800; color: ${isDone ? '#14532d' : 'var(--accent-red)'}; white-space:nowrap;">
+            ${totalApproved > 0 ? `${item.visitsCount} / ${totalApproved}` : item.visitsCount}
+          </td>
         `;
       }
       tbody.appendChild(tr);
@@ -1178,16 +1212,19 @@ document.addEventListener('DOMContentLoaded', () => {
         visitedCountText.textContent = `${userVisits.length} de ${approvedCount} pessebres visitats`;
       }
 
-      // Ranking text
+      // Estat al Passeig de la Fama o Progrés En Curs
       const isAdminUser = currentUser.role === 'ADMIN' || currentUser.username.toLowerCase() === 'admin';
-      const leaderboard = window.db.getLeaderboard();
-      const myRank = leaderboard.find(u => u.id === currentUser.id);
+      const completedUsers = window.db.getCompletedRouteUsers();
+      const myCompleted = completedUsers.find(u => u.id === currentUser.id);
       const rankEl = document.getElementById('profile-rank-text');
       if (rankEl) {
         if (isAdminUser) {
           rankEl.textContent = '⚙️ Administrador';
+        } else if (myCompleted) {
+          rankEl.textContent = `🌟 Passeig de la Fama (#${myCompleted.rank} · ${formatCompletionDate(myCompleted.completedAt)})`;
         } else {
-          rankEl.textContent = myRank ? `#${myRank.rank} al rànquing` : '#1 al rànquing';
+          const pct = approvedCount > 0 ? Math.min(100, Math.round((userVisits.length / approvedCount) * 100)) : 0;
+          rankEl.textContent = `🚶 En curs: ${userVisits.length} / ${approvedCount} pessebres (${pct}%)`;
         }
       }
 

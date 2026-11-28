@@ -168,33 +168,38 @@
   </div>
 
   <!-- ----------------------------------------------------------------------
-       MODAL 2: RÀNQUING I MAPA DE CALOR ("D'ON VENIM")
+       MODAL 2: PASSEIG DE LA FAMA, EN CURS I MAPA DE CALOR ("D'ON VENIM")
        ---------------------------------------------------------------------- -->
   <div class="modal-overlay" id="modal-ranking">
     <div class="modal-card" id="modal-ranking-card" style="max-width: 680px;">
       <div class="modal-header">
-        <h2 class="modal-title" id="modal-ranking-title"><span>🏆</span> Rànquing i Participació</h2>
+        <h2 class="modal-title" id="modal-ranking-title"><span>🌟</span> Passeig de la Fama</h2>
         <button class="btn-close-modal">&times;</button>
       </div>
       <div class="modal-body">
         <div class="admin-tab-nav" style="margin-bottom: 12px; flex-wrap: wrap;">
-          <button type="button" class="admin-tab-btn active" id="ranking-tab-visited">🏆 Rànquing Visites</button>
-          <button type="button" class="admin-tab-btn" id="ranking-tab-completed">🏅 Ruta Completada</button>
+          <button type="button" class="admin-tab-btn active" id="ranking-tab-completed">🌟 Passeig de la Fama</button>
+          <button type="button" class="admin-tab-btn" id="ranking-tab-visited">🚶 En Curs (Actual)</button>
           <button type="button" class="admin-tab-btn" id="ranking-tab-origins">🔥 D'on Venim</button>
         </div>
 
-        <p style="font-size:0.85rem; color:var(--text-muted); margin-bottom:12px;" id="ranking-desc">
-          Classificació ordenada automàticament per pessebres visitats.
-        </p>
+        <!-- BANNER ESPECIAL DEL PASSEIG DE LA FAMA (100% RUTA COMPLETADA) -->
+        <div id="fame-header-banner" class="fame-hall-banner">
+          <div class="fame-hall-stars">⭐ 🌟 ⭐</div>
+          <div class="fame-hall-title">PASSEIG DE LA FAMA · RUTA COMPLETADA</div>
+          <div class="fame-hall-sub" id="ranking-desc">
+             Rànquing oficial dels participants que han validat tots els pessebres de la ruta, ordenats per la data en què l'han completada.
+          </div>
+        </div>
 
-        <!-- VISTA 1: TAULA DE PARTICIPANTS (VISITATS / CREATS) -->
+        <!-- VISTA 1: TAULA DE PARTICIPANTS (PASSEIG DE LA FAMA / EN CURS) -->
         <div id="ranking-view-users">
           <table class="ranking-table">
             <thead>
               <tr>
-                <th>Posició</th>
+                <th id="ranking-header-pos">Estrella</th>
                 <th>Participant</th>
-                <th id="ranking-header-stat">Pessebres visitats</th>
+                <th id="ranking-header-stat">Data de Finalització</th>
               </tr>
             </thead>
             <tbody id="ranking-tbody">

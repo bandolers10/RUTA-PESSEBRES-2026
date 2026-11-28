@@ -1010,6 +1010,90 @@ body.pessebre-registration-closed .btn-floating-wikiloc {
 .rank-2 { background: #e0e0e0; color: #424242; }
 .rank-3 { background: #f4a261; color: #5c2c00; }
 
+/* PASSEIG DE LA FAMA & EN CURS */
+.fame-hall-banner {
+  background: radial-gradient(circle at 50% 0%, #3d180a 0%, #241008 100%);
+  border: 2px solid #d4af37;
+  border-radius: 14px;
+  padding: 14px 16px;
+  margin-bottom: 14px;
+  text-align: center;
+  box-shadow: 0 6px 18px rgba(82, 36, 21, 0.22);
+}
+
+.fame-hall-banner.is-inprogress-mode {
+  background: linear-gradient(135deg, #fdf8ef 0%, #f5ebd9 100%);
+  border: 1.5px solid #d8c7b4;
+  box-shadow: none;
+}
+
+.fame-hall-stars {
+  font-size: 1.15rem;
+  letter-spacing: 4px;
+  margin-bottom: 4px;
+}
+
+.fame-hall-title {
+  font-family: 'Bodoni Moda', 'Playfair Display', Georgia, serif;
+  font-weight: 900;
+  font-size: 1.05rem;
+  letter-spacing: 1.2px;
+  color: #f7dc88;
+  margin-bottom: 4px;
+}
+
+.fame-hall-banner.is-inprogress-mode .fame-hall-title {
+  color: #522415;
+}
+
+.fame-hall-sub {
+  font-size: 0.82rem;
+  color: #f1e4d1;
+  line-height: 1.4;
+}
+
+.fame-hall-banner.is-inprogress-mode .fame-hall-sub {
+  color: #6e5846;
+}
+
+.fame-star-badge {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 3px;
+  background: linear-gradient(135deg, #fff3c4 0%, #f3ce85 100%);
+  border: 1.5px solid #d4af37;
+  color: #522415;
+  font-weight: 900;
+  font-size: 0.78rem;
+  padding: 3px 9px;
+  border-radius: 20px;
+  box-shadow: 0 2px 6px rgba(212, 175, 55, 0.28);
+  white-space: nowrap;
+}
+
+.inprogress-bar-wrap {
+  width: 100%;
+  max-width: 190px;
+  height: 7px;
+  background: #ede4d6;
+  border-radius: 999px;
+  overflow: hidden;
+  margin-top: 5px;
+  border: 1px solid #dfd1bd;
+}
+
+.inprogress-bar-fill {
+  height: 100%;
+  background: linear-gradient(90deg, #9e1b1b 0%, #d4af37 100%);
+  border-radius: 999px;
+  transition: width 0.3s ease;
+}
+
+.inprogress-bar-fill.is-done {
+  background: linear-gradient(90deg, #1f523b 0%, #2a9d8f 100%);
+}
+
 /* --------------------------------------------------------------------------
    PANEL D'ADMINISTRACIÓ I PESTANYES DE NAVEGACIÓ
    -------------------------------------------------------------------------- */
