@@ -328,6 +328,26 @@
         <button class="btn-close-modal">&times;</button>
       </div>
       <div class="modal-body">
+        <!-- CONTROL D'OBERTURA / TANCAMENT DEL REGISTRE DE NOUS PESSEBRES -->
+        <div id="admin-registration-control" style="display:flex; align-items:center; justify-content:space-between; flex-wrap:wrap; gap:12px; background:#fdf8ef; border:1.5px solid #d4af37; border-radius:12px; padding:12px 16px; margin-bottom:16px;">
+          <div style="flex:1; min-width:210px;">
+            <div style="font-weight:800; font-size:0.92rem; color:#522415;" id="admin-reg-status-title">
+              🟢 Registre de nous pessebres: ACTIVAT
+            </div>
+            <div style="font-size:0.78rem; color:#6e5846; margin-top:2px;" id="admin-reg-status-desc">
+              Els participants poden registrar nous pessebres des del botó del mapa.
+            </div>
+          </div>
+          <div style="display:flex; gap:8px; align-items:center; flex-wrap:wrap;">
+            <button type="button" id="btn-admin-add-pessebre-direct" style="background:#fdfbf7; border:1.5px solid #522415; color:#522415; font-weight:800; font-size:0.78rem; padding:8px 12px; border-radius:9px; cursor:pointer;">
+              + Afegir pessebre
+            </button>
+            <button type="button" id="btn-toggle-pessebre-registration" style="background:#a31c1c; color:white; border:none; font-weight:800; font-size:0.8rem; padding:9px 14px; border-radius:9px; cursor:pointer;">
+              🔒 Desactivar registre
+            </button>
+          </div>
+        </div>
+
         <div class="admin-tab-nav" style="flex-wrap: wrap;">
           <button class="admin-tab-btn active" id="admin-tab-pending">Pendents (<span id="count-pending">0</span>)</button>
           <button class="admin-tab-btn" id="admin-tab-approved">Pessebres (<span id="count-all">0</span>)</button>

@@ -525,6 +525,14 @@ body {
   line-height: 1;
 }
 
+body.pessebre-registration-closed .btn-floating-add {
+  display: none !important;
+}
+
+body.pessebre-registration-closed .btn-floating-wikiloc {
+  bottom: 24px !important;
+}
+
 /* BANNER DE SELECCIÓ DE COORDENADES AL MAPA */
 .map-selection-banner {
   position: absolute;

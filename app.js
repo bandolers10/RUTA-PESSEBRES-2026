@@ -524,7 +524,40 @@ document.addEventListener('DOMContentLoaded', () => {
     }
   };
 
-  // 4. ACTUALITZACIÓ D'ESTADÍSTIQUES SUPERIORS
+  // 4. ACTUALITZACIÓ D'ESTADÍSTIQUES SUPERIORS I ESTAT DE REGISTRE DE PESSEBRES
+  function syncPessebreRegistrationStatusUI() {
+    const isClosed = Boolean(window.db.isPessebreRegistrationClosed && window.db.isPessebreRegistrationClosed());
+    document.body.classList.toggle('pessebre-registration-closed', isClosed);
+
+    const addBtn = document.getElementById('btn-open-add-pessebre');
+    if (addBtn) {
+      addBtn.style.display = isClosed ? 'none' : 'flex';
+    }
+
+    const ctrlBox = document.getElementById('admin-registration-control');
+    const titleEl = document.getElementById('admin-reg-status-title');
+    const descEl = document.getElementById('admin-reg-status-desc');
+    const toggleBtn = document.getElementById('btn-toggle-pessebre-registration');
+
+    if (ctrlBox && titleEl && descEl && toggleBtn) {
+      if (isClosed) {
+        ctrlBox.style.background = '#fef2f2';
+        ctrlBox.style.borderColor = '#e08b8b';
+        titleEl.innerHTML = '🔴 Registre de nous pessebres: <span style="color:#a31c1c;">DESACTIVAT</span>';
+        descEl.textContent = 'S\'ha tancat l\'opció pública de registrar més pessebres (el botó "+ AFEGEIX UN PESSEBRE" està ocult).';
+        toggleBtn.style.background = '#2a9d8f';
+        toggleBtn.textContent = '🔓 Activar registre';
+      } else {
+        ctrlBox.style.background = '#fdf8ef';
+        ctrlBox.style.borderColor = '#d4af37';
+        titleEl.innerHTML = '🟢 Registre de nous pessebres: <span style="color:#0d4726;">ACTIVAT</span>';
+        descEl.textContent = 'Els participants poden registrar nous pessebres des del botó del mapa.';
+        toggleBtn.style.background = '#a31c1c';
+        toggleBtn.textContent = '🔒 Desactivar registre';
+      }
+    }
+  }
+
   function updateTopStats() {
     const stats = window.db.getStats();
     document.getElementById('stat-points').textContent = stats.approvedCount;
@@ -541,6 +574,8 @@ document.addEventListener('DOMContentLoaded', () => {
         badge.style.display = 'none';
       }
     }
+
+    syncPessebreRegistrationStatusUI();
   }
 
   // 5. GESTIÓ DE MODALS
@@ -606,11 +641,16 @@ document.addEventListener('DOMContentLoaded', () => {
     });
   }
 
-  btnOpenAddPessebre.addEventListener('click', () => {
+  function openAddPessebreModalForUser(allowAdminWhenClosed = false) {
     const currentUser = window.db.getCurrentUser();
     if (!currentUser) {
       showToast("⚠️ Cal que t'identifiquis o et registris per proposar un nou pessebre!");
       window.openAuthModal();
+      return;
+    }
+    const isAdmin = currentUser.role === 'ADMIN' || (currentUser.username && currentUser.username.toLowerCase() === 'admin');
+    if (window.db.isPessebreRegistrationClosed && window.db.isPessebreRegistrationClosed() && !(allowAdminWhenClosed && isAdmin)) {
+      showToast('🔒 El registre de nous pessebres ja està tancat.');
       return;
     }
     const propInput = document.getElementById('add-proposer');
@@ -620,15 +660,27 @@ document.addEventListener('DOMContentLoaded', () => {
       const isFreshOrSamePrefill = !propInput.value.trim() ||
         (propInput.dataset.prefilledFor && propInput.dataset.prefilledFor !== currentUser.username);
       if (isFreshOrSamePrefill) {
-        propInput.value = currentUser.role === 'ADMIN' ? '' : currentUser.username;
+        propInput.value = isAdmin ? '' : currentUser.username;
         propInput.dataset.prefilledFor = currentUser.username;
       }
     }
     showModal('modal-add-pessebre');
+  }
+
+  btnOpenAddPessebre.addEventListener('click', () => {
+    openAddPessebreModalForUser(false);
   });
 
   formAddPessebre.addEventListener('submit', (e) => {
     e.preventDefault();
+
+    const currentUser = window.db.getCurrentUser();
+    const isAdmin = Boolean(currentUser && (currentUser.role === 'ADMIN' || (currentUser.username && currentUser.username.toLowerCase() === 'admin')));
+    if (window.db.isPessebreRegistrationClosed && window.db.isPessebreRegistrationClosed() && !isAdmin) {
+      showToast('🔒 El registre de nous pessebres ja està tancat.');
+      hideAllModals();
+      return;
+    }
 
     const name = document.getElementById('add-name').value;
     const municipality = document.getElementById('add-municipality').value;
@@ -1409,7 +1461,35 @@ document.addEventListener('DOMContentLoaded', () => {
     });
   }
 
+  const btnTogglePessebreReg = document.getElementById('btn-toggle-pessebre-registration');
+  if (btnTogglePessebreReg) {
+    btnTogglePessebreReg.addEventListener('click', async () => {
+      const currentlyClosed = window.db.isPessebreRegistrationClosed();
+      const nextClosed = !currentlyClosed;
+      btnTogglePessebreReg.disabled = true;
+      try {
+        await window.db.setPessebreRegistrationClosed(nextClosed);
+        syncPessebreRegistrationStatusUI();
+        if (nextClosed) {
+          showToast('🔒 S\'ha desactivat l\'opció de registrar més pessebres.');
+        } else {
+          showToast('🔓 S\'ha tornat a activar el registre de nous pessebres!');
+        }
+      } finally {
+        btnTogglePessebreReg.disabled = false;
+      }
+    });
+  }
+
+  const btnAdminAddDirect = document.getElementById('btn-admin-add-pessebre-direct');
+  if (btnAdminAddDirect) {
+    btnAdminAddDirect.addEventListener('click', () => {
+      openAddPessebreModalForUser(true);
+    });
+  }
+
   function renderAdminPanel() {
+    syncPessebreRegistrationStatusUI();
     const pendingPoints = window.db.getPendingPoints();
     const allPoints = window.db.getPoints();
     const allUsers = window.db.getUsers().filter(u => u.role !== 'ADMIN' && u.username.toLowerCase() !== 'admin');

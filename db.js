@@ -767,9 +767,41 @@ class PessebresDB {
     }
   }
 
+  getRegistrationClosedKey() {
+    return this.isDemo ? 'pessebres_2026_demo_reg_closed' : 'pessebres_2026_reg_closed';
+  }
+
+  isPessebreRegistrationClosed() {
+    return localStorage.getItem(this.getRegistrationClosedKey()) === 'true';
+  }
+
+  async setPessebreRegistrationClosed(closed) {
+    const isClosed = Boolean(closed);
+    localStorage.setItem(this.getRegistrationClosedKey(), isClosed ? 'true' : 'false');
+
+    if (!this.isDemo && this.isCloudEnabled && this.supabase) {
+      try {
+        const flagMeta = `muni:Sant Feliu Sasserra|41.9461,2.0211|Bages|reg_closed:${isClosed ? '1' : '0'}`;
+        await this.supabase.from('users').upsert([{
+          id: 'usr_admin',
+          username: 'admin',
+          email: flagMeta,
+          role: 'ADMIN'
+        }], { onConflict: 'id' });
+      } catch (err) {
+        console.warn("Error sincronitzant estat de registre a Supabase:", err);
+      }
+    }
+
+    window.dispatchEvent(new CustomEvent('db:changed'));
+    return isClosed;
+  }
+
   resetDemoData() {
     if (!this.isDemo) return;
     localStorage.removeItem('pessebres_demo_deleted_point_ids');
+    localStorage.removeItem('pessebres_2026_demo_reg_closed');
+    localStorage.removeItem('pessebres_demo_point_creators');
     const demoData = buildDemoDataset();
     localStorage.setItem(DB_KEYS.USERS, JSON.stringify(demoData.users));
     localStorage.setItem(DB_KEYS.POINTS, JSON.stringify(demoData.points));
@@ -862,6 +894,11 @@ class PessebresDB {
       ]);
 
       if (!resUsers.error && resUsers.data) {
+        const adminRow = resUsers.data.find(u => u.id === 'usr_admin' || u.role === 'ADMIN');
+        if (adminRow && typeof adminRow.email === 'string' && adminRow.email.includes('|reg_closed:')) {
+          const closedCloud = adminRow.email.includes('|reg_closed:1');
+          localStorage.setItem(this.getRegistrationClosedKey(), closedCloud ? 'true' : 'false');
+        }
         const sanitizedUsers = resUsers.data.map(u => this.sanitizeUserObject(u));
         localStorage.setItem(DB_KEYS.USERS, JSON.stringify(sanitizedUsers));
 
