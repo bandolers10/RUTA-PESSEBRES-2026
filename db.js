@@ -531,22 +531,22 @@ function buildDemoDataset() {
     {
       id: 'pt_51',
       name: 'BAUMA SECRETA DEL GORGS (PROVA DEMO)',
-      municipality: 'Sant Feliu Sasserra',
+      municipality: encodePointMunicipalityMeta('Sant Feliu Sasserra', participantUsers[0]),
       latitude: 41.9475,
       longitude: 2.0190,
       description: 'Proposta pendent de mostra per provar el panell d\'administrador.',
-      submitted_by: participantUsers[0].username,
+      submitted_by: 'Família dels Gorgs (Nom públic)',
       status: 'PENDING',
       created_at: new Date().toISOString()
     },
     {
       id: 'pt_52',
       name: 'PESSEBRE DEL CIM DE LA GUARDIOLA (PROVA DEMO)',
-      municipality: 'Sant Feliu Sasserra',
+      municipality: encodePointMunicipalityMeta('Sant Feliu Sasserra', participantUsers[3]),
       latitude: 41.9530,
       longitude: 2.0220,
       description: 'Segona proposta pendent per acceptar o rebutjar des d\'Admin.',
-      submitted_by: participantUsers[3].username,
+      submitted_by: 'Colla de la Guardiola',
       status: 'PENDING',
       created_at: new Date().toISOString()
     }
@@ -617,6 +617,40 @@ function encodeMunicipalityMeta(muniName, lat, lng, comarca = '') {
   const cLat = Number(lat) || 41.9461;
   const cLng = Number(lng) || 2.0211;
   return `muni:${cleanName}|${cLat.toFixed(4)},${cLng.toFixed(4)}|${comarca || ''}`;
+}
+
+function encodePointMunicipalityMeta(muniName, proposerUser) {
+  const cleanMuni = ((muniName || 'Sant Feliu Sasserra').split('|')[0] || 'Sant Feliu Sasserra').trim() || 'Sant Feliu Sasserra';
+  if (!proposerUser || !proposerUser.username) return cleanMuni;
+  const safeId = String(proposerUser.id || '').replace(/\|/g, '').trim();
+  const safeName = String(proposerUser.username || '').replace(/\|/g, '').trim();
+  const safeMuni = String(proposerUser.municipality || '').replace(/\|/g, '').trim();
+  let encoded = `${cleanMuni}|proposer_id:${safeId}|proposer_user:${safeName}`;
+  if (safeMuni) encoded += `|proposer_muni:${safeMuni}`;
+  return encoded;
+}
+
+function decodePointProposerMeta(point) {
+  const raw = point && typeof point.municipality === 'string' ? point.municipality : 'Sant Feliu Sasserra';
+  const parts = raw.split('|');
+  const cleanMunicipality = (parts[0] || 'Sant Feliu Sasserra').trim() || 'Sant Feliu Sasserra';
+  let proposerId = point && point.proposer_user_id ? String(point.proposer_user_id) : '';
+  let proposerUsername = point && point.proposer_username ? String(point.proposer_username) : '';
+  let proposerMunicipality = point && point.proposer_municipality ? String(point.proposer_municipality) : '';
+
+  for (let i = 1; i < parts.length; i++) {
+    const seg = parts[i];
+    if (seg.startsWith('proposer_id:')) proposerId = seg.slice('proposer_id:'.length).trim();
+    else if (seg.startsWith('proposer_user:')) proposerUsername = seg.slice('proposer_user:'.length).trim();
+    else if (seg.startsWith('proposer_muni:')) proposerMunicipality = seg.slice('proposer_muni:'.length).trim();
+  }
+
+  return {
+    municipality: cleanMunicipality,
+    proposer_user_id: proposerId,
+    proposer_username: proposerUsername,
+    proposer_municipality: proposerMunicipality
+  };
 }
 
 function decodeMunicipalityMeta(userObj) {
@@ -912,7 +946,9 @@ class PessebresDB {
       }
       if (!resPoints.error && resPoints.data) {
         const deletedIds = this.getDeletedPointIds();
-        const cleanCloud = resPoints.data.filter(p => !deletedIds.has(p.id));
+        const cleanCloud = resPoints.data
+          .filter(p => !deletedIds.has(p.id))
+          .map(p => this.sanitizePointObject(p));
         localStorage.setItem(DB_KEYS.POINTS, JSON.stringify(cleanCloud));
       }
       if (!resVisits.error && resVisits.data) {
@@ -1106,10 +1142,58 @@ class PessebresDB {
   }
 
   // --- NATIVITY_POINTS ---
+  sanitizePointObject(point) {
+    if (!point) return point;
+    const meta = decodePointProposerMeta(point);
+    let proposerId = meta.proposer_user_id;
+    let proposerUsername = meta.proposer_username;
+    let proposerMunicipality = meta.proposer_municipality;
+
+    if (!proposerUsername) {
+      const creators = this.getPointCreatorsMap();
+      const rec = creators[point.id];
+      if (rec && rec.username) {
+        proposerId = proposerId || rec.userId || '';
+        proposerUsername = rec.username;
+        proposerMunicipality = proposerMunicipality || rec.municipality || '';
+      }
+    }
+
+    return {
+      ...point,
+      municipality: meta.municipality,
+      proposer_user_id: proposerId,
+      proposer_username: proposerUsername,
+      proposer_municipality: proposerMunicipality
+    };
+  }
+
+  getPointProposerInfo(point) {
+    if (!point) return null;
+    const clean = this.sanitizePointObject(point);
+    if (!clean.proposer_username && !clean.proposer_user_id) return null;
+
+    let muni = clean.proposer_municipality || '';
+    if (!muni && (clean.proposer_user_id || clean.proposer_username)) {
+      const users = this.getUsers();
+      const matched = users.find(u =>
+        (clean.proposer_user_id && u.id === clean.proposer_user_id) ||
+        (clean.proposer_username && normalizeText(u.username) === normalizeText(clean.proposer_username))
+      );
+      if (matched && matched.municipality) muni = matched.municipality;
+    }
+
+    return {
+      id: clean.proposer_user_id || '',
+      username: clean.proposer_username || '',
+      municipality: muni
+    };
+  }
+
   getPoints() {
     const deletedIds = this.getDeletedPointIds();
     const pts = JSON.parse(localStorage.getItem(DB_KEYS.POINTS) || '[]');
-    return pts.filter(p => !deletedIds.has(p.id));
+    return pts.filter(p => !deletedIds.has(p.id)).map(p => this.sanitizePointObject(p));
   }
 
   getApprovedPoints() {
@@ -1145,7 +1229,7 @@ class PessebresDB {
     try {
       const key = this.isDemo ? 'pessebres_demo_point_creators' : 'pessebres_point_creators';
       const map = this.getPointCreatorsMap();
-      map[pointId] = { userId: user.id, username: user.username };
+      map[pointId] = { userId: user.id, username: user.username, municipality: user.municipality || '' };
       localStorage.setItem(key, JSON.stringify(map));
     } catch (e) {}
   }
@@ -1153,6 +1237,9 @@ class PessebresDB {
   canUserEditPointAuthors(user, point) {
     if (!user || !point) return false;
     if (user.role === 'ADMIN' || (user.username && user.username.toLowerCase() === 'admin')) return true;
+    const cleanPoint = this.sanitizePointObject(point);
+    if (cleanPoint.proposer_user_id && cleanPoint.proposer_user_id === user.id) return true;
+    if (cleanPoint.proposer_username && normalizeText(cleanPoint.proposer_username) === normalizeText(user.username)) return true;
     const creators = this.getPointCreatorsMap();
     const rec = creators[point.id];
     if (rec) {
@@ -1169,27 +1256,48 @@ class PessebresDB {
 
   async addPoint(data) {
     const points = this.getPoints();
+    const currentUser = this.getCurrentUser();
+    const cleanMuni = data.municipality ? data.municipality.split('|')[0].trim() : 'Sant Feliu Sasserra';
+    const proposerObj = currentUser ? {
+      id: currentUser.id || '',
+      username: currentUser.username || '',
+      municipality: currentUser.municipality || ''
+    } : null;
+
     const newPoint = {
       id: 'pt_' + Date.now(),
       name: data.name.trim(),
-      municipality: data.municipality ? data.municipality.trim() : 'Sant Feliu Sasserra',
+      municipality: cleanMuni || 'Sant Feliu Sasserra',
       latitude: parseFloat(data.latitude),
       longitude: parseFloat(data.longitude),
       description: data.description ? data.description.trim() : '',
       submitted_by: data.submitted_by ? data.submitted_by.trim() : 'Anònim',
+      proposer_user_id: proposerObj ? proposerObj.id : '',
+      proposer_username: proposerObj ? proposerObj.username : '',
+      proposer_municipality: proposerObj ? proposerObj.municipality : '',
       status: 'PENDING',
       created_at: new Date().toISOString()
     };
     points.push(newPoint);
     localStorage.setItem(DB_KEYS.POINTS, JSON.stringify(points));
 
-    const currentUser = this.getCurrentUser();
     if (currentUser) {
       this.registerPointCreator(newPoint.id, currentUser);
     }
 
     if (!this.isDemo && this.isCloudEnabled && this.supabase) {
-      await this.supabase.from('nativity_points').insert([newPoint]);
+      const cloudPoint = {
+        id: newPoint.id,
+        name: newPoint.name,
+        municipality: encodePointMunicipalityMeta(newPoint.municipality, proposerObj),
+        latitude: newPoint.latitude,
+        longitude: newPoint.longitude,
+        description: newPoint.description,
+        submitted_by: newPoint.submitted_by,
+        status: newPoint.status,
+        created_at: newPoint.created_at
+      };
+      await this.supabase.from('nativity_points').insert([cloudPoint]);
     }
 
     window.dispatchEvent(new CustomEvent('db:changed'));
@@ -1221,10 +1329,21 @@ class PessebresDB {
         ? (updatedData.submitted_by.trim() || 'Anònim')
         : (points[index].submitted_by || 'Anònim');
 
+      const existingProposer = (points[index].proposer_username || points[index].proposer_user_id)
+        ? {
+            id: points[index].proposer_user_id || '',
+            username: points[index].proposer_username || '',
+            municipality: points[index].proposer_municipality || ''
+          }
+        : null;
+      const cleanMuni = updatedData.municipality
+        ? updatedData.municipality.split('|')[0].trim()
+        : (points[index].municipality || 'Sant Feliu Sasserra');
+
       points[index] = {
         ...points[index],
         name: updatedData.name !== undefined ? updatedData.name.trim() : points[index].name,
-        municipality: updatedData.municipality ? updatedData.municipality.trim() : (points[index].municipality || 'Sant Feliu Sasserra'),
+        municipality: cleanMuni || 'Sant Feliu Sasserra',
         latitude: updatedData.latitude !== undefined ? parseFloat(updatedData.latitude) : points[index].latitude,
         longitude: updatedData.longitude !== undefined ? parseFloat(updatedData.longitude) : points[index].longitude,
         description: updatedData.description !== undefined ? updatedData.description.trim() : (points[index].description || ''),
@@ -1236,7 +1355,7 @@ class PessebresDB {
       if (!this.isDemo && this.isCloudEnabled && this.supabase) {
         await this.supabase.from('nativity_points').update({
           name: points[index].name,
-          municipality: points[index].municipality,
+          municipality: encodePointMunicipalityMeta(points[index].municipality, existingProposer),
           latitude: points[index].latitude,
           longitude: points[index].longitude,
           description: points[index].description,

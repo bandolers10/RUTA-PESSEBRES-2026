@@ -116,7 +116,10 @@
     <!-- BANNER INFORMATIU QUAN S'ESTÀ SELECCIONANT LA UBICACIÓ AL MAPA -->
     <div class="map-selection-banner" id="map-selection-banner" style="display: none;">
       <span>📍 Fes clic sobre el mapa per establir la ubicació del pessebre</span>
-      <button class="btn-cancel-select" id="btn-cancel-map-select">Cancel·lar</button>
+      <div class="map-selection-banner-actions">
+        <button type="button" class="btn-banner-layer" id="btn-toggle-select-layer" title="Canviar entre Mapa i Satèl·lit">🛰️ Satèl·lit</button>
+        <button type="button" class="btn-cancel-select" id="btn-cancel-map-select">Cancel·lar</button>
+      </div>
     </div>
   </main>
 
@@ -139,12 +142,23 @@
           <input type="hidden" id="add-municipality" value="Sant Feliu Sasserra">
 
           <div class="form-group">
-            <label class="form-label">Ubicació / Coordenades *</label>
-            <div class="location-picker-box">
-              <input type="text" id="add-coords-display" class="form-input" placeholder="Latitud, Longitud" readonly required>
-              <button type="button" class="btn-pick-location" id="btn-select-map-location">
-                📍 Triar al mapa
-              </button>
+            <label class="form-label" for="add-coords-display">Ubicació / Coordenades *</label>
+            <div class="location-picker-stack">
+              <input type="text" id="add-coords-display" class="form-input" placeholder="Ex: 41.9461, 2.0211 o enganxa enllaç de Google Maps" autocomplete="off" required>
+              <div class="location-tools-row">
+                <button type="button" class="btn-pick-location" id="btn-select-map-location">
+                  📍 Triar al mapa
+                </button>
+                <button type="button" class="btn-pick-location btn-pick-gps" id="btn-use-my-gps" title="Utilitzar la ubicació GPS actual del dispositiu">
+                  📡 La meva ubicació
+                </button>
+                <button type="button" class="btn-pick-location btn-pick-gmaps" id="btn-open-gmaps-picker" title="Obrir Google Maps per buscar el punt i copiar-ne les coordenades">
+                  🗺️ Google Maps
+                </button>
+              </div>
+              <div class="coords-helper-status" id="add-coords-status">
+                💡 A Google Maps: mantén premut sobre el punt, copia les coordenades i enganxa-les aquí dalt.
+              </div>
             </div>
             <input type="hidden" id="add-lat">
             <input type="hidden" id="add-lng">
@@ -402,6 +416,17 @@
           <input type="hidden" id="edit-municipality" value="Sant Feliu Sasserra">
           <div class="form-group" id="edit-group-coords">
             <label class="form-label">Coordenades (Latitud, Longitud) *</label>
+            <div class="location-picker-stack" style="margin-bottom:8px;">
+              <input type="text" id="edit-coords-paste" class="form-input" placeholder="Enganxa coordenades (41.9461, 2.0211) o enllaç de Google Maps..." autocomplete="off">
+              <div class="location-tools-row">
+                <button type="button" class="btn-pick-location" id="btn-edit-select-map-location">
+                  📍 Triar al mapa
+                </button>
+                <button type="button" class="btn-pick-location btn-pick-gmaps" id="btn-edit-open-gmaps">
+                  🗺️ Veure a Google Maps
+                </button>
+              </div>
+            </div>
             <div style="display:flex; gap:10px;">
               <input type="number" step="any" id="edit-lat" class="form-input" placeholder="Latitud" required>
               <input type="number" step="any" id="edit-lng" class="form-input" placeholder="Longitud" required>

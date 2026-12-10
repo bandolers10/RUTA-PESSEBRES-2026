@@ -7,6 +7,7 @@ document.addEventListener('DOMContentLoaded', () => {
   let map;
   let markersGroup;
   let isSelectingMapLocation = false;
+  let mapSelectionTarget = 'add'; // 'add' | 'edit'
   let tempLocationMarker = null;
 
   // 1. Icones numerades segons el pessebre i si l'usuari hi ha anat o no
@@ -104,12 +105,14 @@ document.addEventListener('DOMContentLoaded', () => {
 
       const btnStreets = document.getElementById('btn-layer-streets');
       const btnSatellite = document.getElementById('btn-layer-satellite');
+      const btnBannerLayer = document.getElementById('btn-toggle-select-layer');
 
       if (type === 'satellite') {
         if (map.hasLayer(streetLayer)) map.removeLayer(streetLayer);
         if (!map.hasLayer(satelliteLayerGroup)) map.addLayer(satelliteLayerGroup);
         if (btnStreets) btnStreets.classList.remove('active');
         if (btnSatellite) btnSatellite.classList.add('active');
+        if (btnBannerLayer) btnBannerLayer.textContent = '🗺️ Mapa';
         document.body.classList.add('map-mode-satellite');
         showToast('🛰️ Vista de Satèl·lit activada');
       } else {
@@ -117,6 +120,7 @@ document.addEventListener('DOMContentLoaded', () => {
         if (!map.hasLayer(streetLayer)) map.addLayer(streetLayer);
         if (btnSatellite) btnSatellite.classList.remove('active');
         if (btnStreets) btnStreets.classList.add('active');
+        if (btnBannerLayer) btnBannerLayer.textContent = '🛰️ Satèl·lit';
         document.body.classList.remove('map-mode-satellite');
         showToast('🗺️ Mapa Oficial activat');
       }
@@ -124,13 +128,16 @@ document.addEventListener('DOMContentLoaded', () => {
 
     const btnLayerStreets = document.getElementById('btn-layer-streets');
     const btnLayerSatellite = document.getElementById('btn-layer-satellite');
+    const btnBannerLayerInit = document.getElementById('btn-toggle-select-layer');
 
     if (currentMapType === 'satellite') {
       if (btnLayerStreets) btnLayerStreets.classList.remove('active');
       if (btnLayerSatellite) btnLayerSatellite.classList.add('active');
+      if (btnBannerLayerInit) btnBannerLayerInit.textContent = '🗺️ Mapa';
     } else {
       if (btnLayerSatellite) btnLayerSatellite.classList.remove('active');
       if (btnLayerStreets) btnLayerStreets.classList.add('active');
+      if (btnBannerLayerInit) btnBannerLayerInit.textContent = '🛰️ Satèl·lit';
     }
 
     if (btnLayerStreets) {
@@ -139,32 +146,31 @@ document.addEventListener('DOMContentLoaded', () => {
     if (btnLayerSatellite) {
       btnLayerSatellite.addEventListener('click', () => window.setMapLayer('satellite'));
     }
+    if (btnBannerLayerInit) {
+      btnBannerLayerInit.addEventListener('click', () => {
+        const nextLayer = document.body.classList.contains('map-mode-satellite') ? 'streets' : 'satellite';
+        window.setMapLayer(nextLayer);
+      });
+    }
 
     // Event de clic al mapa
     map.on('click', (e) => {
       if (isSelectingMapLocation) {
         const { lat, lng } = e.latlng;
-        
-        document.getElementById('add-lat').value = lat.toFixed(5);
-        document.getElementById('add-lng').value = lng.toFixed(5);
-        document.getElementById('add-coords-display').value = `${lat.toFixed(5)}, ${lng.toFixed(5)}`;
-
-        if (tempLocationMarker) {
-          map.removeLayer(tempLocationMarker);
+        if (mapSelectionTarget === 'edit') {
+          document.getElementById('edit-lat').value = lat.toFixed(6);
+          document.getElementById('edit-lng').value = lng.toFixed(6);
+          const editPaste = document.getElementById('edit-coords-paste');
+          if (editPaste) editPaste.value = `${lat.toFixed(6)}, ${lng.toFixed(6)}`;
+          disableMapLocationSelection();
+          showModal('modal-edit-pessebre');
+          showToast('📍 Noves coordenades seleccionades al mapa!');
+        } else {
+          applyAddCoordinates(lat, lng, { updateInput: true, panMap: false });
+          disableMapLocationSelection();
+          showModal('modal-add-pessebre');
+          showToast('📍 Ubicació seleccionada correctament!');
         }
-
-        tempLocationMarker = L.marker([lat, lng], {
-          icon: L.divIcon({
-            className: 'temp-marker',
-            html: `<div style="background:#b81414; border:2px solid white; width:24px; height:24px; border-radius:50%; box-shadow:0 0 10px red;"></div>`,
-            iconSize: [24, 24],
-            iconAnchor: [12, 12]
-          })
-        }).addTo(map);
-
-        disableMapLocationSelection();
-        showModal('modal-add-pessebre');
-        showToast('📍 Ubicació seleccionada correctament!');
       }
     });
 
@@ -601,19 +607,245 @@ document.addEventListener('DOMContentLoaded', () => {
     });
   });
 
-  // 6. SELECCIÓ DE COORDENADES AL MAPA
+  // 6. SELECCIÓ DE COORDENADES AL MAPA, GOOGLE MAPS I GPS
   const btnSelectMapLoc = document.getElementById('btn-select-map-location');
+  const btnUseMyGps = document.getElementById('btn-use-my-gps');
+  const btnOpenGmapsPicker = document.getElementById('btn-open-gmaps-picker');
   const btnCancelMapSelect = document.getElementById('btn-cancel-map-select');
   const mapSelectionBanner = document.getElementById('map-selection-banner');
+  const addCoordsInput = document.getElementById('add-coords-display');
+  const addCoordsStatus = document.getElementById('add-coords-status');
+  const defaultCoordsHelperHTML = '💡 A Google Maps: mantén premut sobre el punt, copia les coordenades i enganxa-les aquí dalt.';
+
+  function parseDmsPart(deg, min, sec, dir) {
+    const val = parseFloat(deg) + (parseFloat(min) / 60) + (parseFloat(sec) / 3600);
+    const upper = String(dir || '').toUpperCase();
+    return (upper === 'S' || upper === 'W' || upper === 'O') ? -val : val;
+  }
+
+  function isValidLatLng(lat, lng) {
+    return Number.isFinite(lat) && Number.isFinite(lng) && lat >= -90 && lat <= 90 && lng >= -180 && lng <= 180;
+  }
+
+  function parseCoordinatesInput(rawText) {
+    const text = (rawText || '').trim();
+    if (!text) return null;
+
+    // Enllaços curts de Google Maps (no exposen lat/lng al client per CORS)
+    if (/(?:maps\.app\.goo\.gl|goo\.gl\/maps|g\.co\/kgs)/i.test(text)) {
+      return { error: 'short_link' };
+    }
+
+    let decoded = text;
+    try { decoded = decodeURIComponent(text); } catch (e) {}
+
+    // 1. Pin exacte d'un enllaç llarg de Google Maps (!3dLAT!4dLNG)
+    const bangMatch = decoded.match(/!3d(-?\d{1,2}\.\d+)!4d(-?\d{1,3}\.\d+)/);
+    if (bangMatch) {
+      const lat = parseFloat(bangMatch[1]);
+      const lng = parseFloat(bangMatch[2]);
+      if (isValidLatLng(lat, lng)) return { lat, lng };
+    }
+
+    // 2. Paràmetres de consulta d'enllaços de Google Maps (?q=, ll=, query=, center=, destination=)
+    const queryMatch = decoded.match(/[?&](?:q|ll|query|center|destination|sll)=(-?\d{1,2}\.\d+)\s*,\s*(-?\d{1,3}\.\d+)/i);
+    if (queryMatch) {
+      const lat = parseFloat(queryMatch[1]);
+      const lng = parseFloat(queryMatch[2]);
+      if (isValidLatLng(lat, lng)) return { lat, lng };
+    }
+
+    // 3. Coordenades de vista d'enllaç de Google Maps (@LAT,LNG)
+    const atMatch = decoded.match(/@(-?\d{1,2}\.\d+)\s*,\s*(-?\d{1,3}\.\d+)/);
+    if (atMatch) {
+      const lat = parseFloat(atMatch[1]);
+      const lng = parseFloat(atMatch[2]);
+      if (isValidLatLng(lat, lng)) return { lat, lng };
+    }
+
+    // 4. URI geo:LAT,LNG
+    const geoMatch = decoded.match(/geo:(-?\d{1,2}\.\d+)\s*,\s*(-?\d{1,3}\.\d+)/i);
+    if (geoMatch) {
+      const lat = parseFloat(geoMatch[1]);
+      const lng = parseFloat(geoMatch[2]);
+      if (isValidLatLng(lat, lng)) return { lat, lng };
+    }
+
+    // 5. Coordenades en format graus/minuts/segons (DMS) de Google Maps: 41°56'46.0"N 2°01'16.1"E
+    const dmsMatch = decoded.match(/(\d{1,2})\s*[°º]\s*(\d{1,2})\s*['′]\s*(\d{1,2}(?:[.,]\d+)?)\s*(?:"|″|'')?\s*([NS])[\s,;]+(\d{1,3})\s*[°º]\s*(\d{1,2})\s*['′]\s*(\d{1,2}(?:[.,]\d+)?)\s*(?:"|″|'')?\s*([EWO])/i);
+    if (dmsMatch) {
+      const lat = parseDmsPart(dmsMatch[1], dmsMatch[2], dmsMatch[3].replace(',', '.'), dmsMatch[4]);
+      const lng = parseDmsPart(dmsMatch[5], dmsMatch[6], dmsMatch[7].replace(',', '.'), dmsMatch[8]);
+      if (isValidLatLng(lat, lng)) return { lat, lng };
+    }
+
+    // 6. Parell decimal directe: "41.94612, 2.02115" o "41.94612 2.02115"
+    const decMatch = decoded.match(/^\s*\(?(-?\d{1,2}\.\d+)\s*[,;\s]+\s*(-?\d{1,3}\.\d+)\)?\s*$/);
+    if (decMatch) {
+      const lat = parseFloat(decMatch[1]);
+      const lng = parseFloat(decMatch[2]);
+      if (isValidLatLng(lat, lng)) return { lat, lng };
+    }
+
+    return null;
+  }
+
+  function updateCoordsStatusUI(state, lat = null, lng = null) {
+    if (!addCoordsStatus) return;
+    addCoordsStatus.classList.remove('is-valid', 'is-warning');
+    if (state === 'valid' && lat !== null && lng !== null) {
+      const latFixed = Number(lat).toFixed(6);
+      const lngFixed = Number(lng).toFixed(6);
+      const gmapsUrl = `https://www.google.com/maps?q=${latFixed},${lngFixed}`;
+      addCoordsStatus.classList.add('is-valid');
+      addCoordsStatus.innerHTML = `✓ Ubicació llesta (${latFixed}, ${lngFixed}). <a href="${gmapsUrl}" target="_blank" rel="noopener noreferrer" class="coords-verify-link">Comprovar a Google Maps ↗</a>`;
+    } else if (state === 'short_link') {
+      addCoordsStatus.classList.add('is-warning');
+      addCoordsStatus.innerHTML = '⚠️ Els enllaços curts (maps.app.goo.gl) no inclouen les coordenades. A Google Maps, mantén premut el punt, toca les coordenades (ex. <strong>41.9461, 2.0211</strong>) per copiar-les i enganxa-les aquí.';
+    } else if (state === 'invalid') {
+      addCoordsStatus.classList.add('is-warning');
+      addCoordsStatus.innerHTML = '⚠️ Format no reconegut. Enganxa unes coordenades (ex. <strong>41.9461, 2.0211</strong>), un enllaç llarg de Google Maps o prem «Triar al mapa».';
+    } else {
+      addCoordsStatus.innerHTML = defaultCoordsHelperHTML;
+    }
+  }
+
+  function applyAddCoordinates(lat, lng, options = {}) {
+    const { updateInput = true, panMap = true } = options;
+    const latNum = Number(lat);
+    const lngNum = Number(lng);
+    if (!isValidLatLng(latNum, lngNum)) return;
+
+    const latStr = latNum.toFixed(6);
+    const lngStr = lngNum.toFixed(6);
+    document.getElementById('add-lat').value = latStr;
+    document.getElementById('add-lng').value = lngStr;
+    if (updateInput && addCoordsInput) {
+      addCoordsInput.value = `${latStr}, ${lngStr}`;
+    }
+
+    if (tempLocationMarker) {
+      map.removeLayer(tempLocationMarker);
+    }
+
+    tempLocationMarker = L.marker([latNum, lngNum], {
+      draggable: true,
+      icon: L.divIcon({
+        className: 'temp-marker',
+        html: `<div style="background:#b81414; border:2px solid white; width:24px; height:24px; border-radius:50%; box-shadow:0 0 10px red;"></div>`,
+        iconSize: [24, 24],
+        iconAnchor: [12, 12]
+      })
+    }).addTo(map);
+
+    tempLocationMarker.on('dragend', () => {
+      const pos = tempLocationMarker.getLatLng();
+      document.getElementById('add-lat').value = pos.lat.toFixed(6);
+      document.getElementById('add-lng').value = pos.lng.toFixed(6);
+      if (addCoordsInput) addCoordsInput.value = `${pos.lat.toFixed(6)}, ${pos.lng.toFixed(6)}`;
+      updateCoordsStatusUI('valid', pos.lat, pos.lng);
+    });
+
+    if (panMap && map) {
+      map.setView([latNum, lngNum], Math.max(map.getZoom(), 16));
+    }
+
+    updateCoordsStatusUI('valid', latNum, lngNum);
+  }
+
+  function handleAddCoordsTextChange(shouldFormatInput = false) {
+    if (!addCoordsInput) return;
+    const raw = addCoordsInput.value.trim();
+    if (!raw) {
+      document.getElementById('add-lat').value = '';
+      document.getElementById('add-lng').value = '';
+      updateCoordsStatusUI('default');
+      return;
+    }
+
+    const parsed = parseCoordinatesInput(raw);
+    if (parsed && parsed.error === 'short_link') {
+      document.getElementById('add-lat').value = '';
+      document.getElementById('add-lng').value = '';
+      updateCoordsStatusUI('short_link');
+      return;
+    }
+
+    if (parsed && isValidLatLng(parsed.lat, parsed.lng)) {
+      applyAddCoordinates(parsed.lat, parsed.lng, { updateInput: shouldFormatInput, panMap: true });
+      if (shouldFormatInput) {
+        showToast('📍 Coordenades reconegudes correctament!');
+      }
+      return;
+    }
+
+    document.getElementById('add-lat').value = '';
+    document.getElementById('add-lng').value = '';
+    updateCoordsStatusUI('invalid');
+  }
+
+  if (addCoordsInput) {
+    addCoordsInput.addEventListener('input', () => handleAddCoordsTextChange(false));
+    addCoordsInput.addEventListener('change', () => handleAddCoordsTextChange(true));
+    addCoordsInput.addEventListener('paste', () => {
+      setTimeout(() => handleAddCoordsTextChange(true), 20);
+    });
+  }
 
   btnSelectMapLoc.addEventListener('click', () => {
+    mapSelectionTarget = 'add';
     hideAllModals();
     enableMapLocationSelection();
   });
 
+  if (btnUseMyGps) {
+    btnUseMyGps.addEventListener('click', () => {
+      if (!navigator.geolocation) {
+        showToast('⚠️ El teu navegador no admet geolocalització GPS.');
+        return;
+      }
+      const prevText = btnUseMyGps.innerHTML;
+      btnUseMyGps.disabled = true;
+      btnUseMyGps.innerHTML = '📡 Buscant GPS...';
+
+      navigator.geolocation.getCurrentPosition(
+        (pos) => {
+          btnUseMyGps.disabled = false;
+          btnUseMyGps.innerHTML = prevText;
+          const { latitude, longitude, accuracy } = pos.coords;
+          applyAddCoordinates(latitude, longitude, { updateInput: true, panMap: true });
+          const accText = Number.isFinite(accuracy) ? ` (±${Math.round(accuracy)} m)` : '';
+          showToast(`📡 Ubicació GPS obtinguda${accText}!`);
+        },
+        (err) => {
+          btnUseMyGps.disabled = false;
+          btnUseMyGps.innerHTML = prevText;
+          if (err.code === 1) {
+            showToast('⚠️ Has denegat el permís d\'ubicació GPS.');
+          } else {
+            showToast('⚠️ No s\'ha pogut obtenir la ubicació GPS. Prova amb Google Maps o el mapa.');
+          }
+        },
+        { enableHighAccuracy: true, timeout: 12000, maximumAge: 0 }
+      );
+    });
+  }
+
+  if (btnOpenGmapsPicker) {
+    btnOpenGmapsPicker.addEventListener('click', () => {
+      const lat = document.getElementById('add-lat').value;
+      const lng = document.getElementById('add-lng').value;
+      const url = (lat && lng)
+        ? `https://www.google.com/maps?q=${encodeURIComponent(lat)},${encodeURIComponent(lng)}`
+        : 'https://www.google.com/maps/@41.9461,2.0211,15z';
+      window.open(url, '_blank', 'noopener,noreferrer');
+    });
+  }
+
   btnCancelMapSelect.addEventListener('click', () => {
+    const target = mapSelectionTarget;
     disableMapLocationSelection();
-    showModal('modal-add-pessebre');
+    showModal(target === 'edit' ? 'modal-edit-pessebre' : 'modal-add-pessebre');
   });
 
   function enableMapLocationSelection() {
@@ -684,13 +916,21 @@ document.addEventListener('DOMContentLoaded', () => {
 
     const name = document.getElementById('add-name').value;
     const municipality = document.getElementById('add-municipality').value;
-    const lat = document.getElementById('add-lat').value;
-    const lng = document.getElementById('add-lng').value;
+    let lat = document.getElementById('add-lat').value;
+    let lng = document.getElementById('add-lng').value;
     const description = document.getElementById('add-description').value;
     const proposer = document.getElementById('add-proposer').value;
 
+    if ((!lat || !lng) && addCoordsInput && addCoordsInput.value.trim()) {
+      const parsed = parseCoordinatesInput(addCoordsInput.value.trim());
+      if (parsed && isValidLatLng(parsed.lat, parsed.lng)) {
+        lat = parsed.lat.toFixed(6);
+        lng = parsed.lng.toFixed(6);
+      }
+    }
+
     if (!lat || !lng) {
-      showToast('⚠️ Cal que seleccionis la ubicació sobre el mapa.');
+      showToast('⚠️ Cal indicar unes coordenades vàlides (triar al mapa, GPS o enganxar de Google Maps).');
       return;
     }
 
@@ -708,6 +948,7 @@ document.addEventListener('DOMContentLoaded', () => {
     document.getElementById('add-coords-display').value = '';
     document.getElementById('add-lat').value = '';
     document.getElementById('add-lng').value = '';
+    updateCoordsStatusUI('default');
 
     if (tempLocationMarker) {
       map.removeLayer(tempLocationMarker);
@@ -1536,6 +1777,19 @@ document.addEventListener('DOMContentLoaded', () => {
     const countUsersEl = document.getElementById('count-users');
     if (countUsersEl) countUsersEl.textContent = allUsers.length;
 
+    function buildAdminProposerBadgeHTML(pt, showWhenMissing = false) {
+      const proposerInfo = window.db.getPointProposerInfo ? window.db.getPointProposerInfo(pt) : null;
+      if (!proposerInfo || !proposerInfo.username) {
+        if (!showWhenMissing) return '';
+        return `<div class="admin-proposer-badge">🧾 Compte proposador: <span>No registrat</span></div>`;
+      }
+      const muniPart = proposerInfo.municipality ? ` (${escapeHTML(proposerInfo.municipality)})` : '';
+      const isDifferent = (pt.submitted_by || '').trim().toLowerCase() !== proposerInfo.username.trim().toLowerCase();
+      return `<div class="admin-proposer-badge ${isDifferent ? 'is-different' : ''}" title="Usuari que ha enviat la proposta des del seu compte">
+        🧾 Proposat pel compte: <strong>@${escapeHTML(proposerInfo.username)}</strong>${muniPart}
+      </div>`;
+    }
+
     // Render Pendents
     const pendingContainer = document.getElementById('admin-pending-container');
     pendingContainer.innerHTML = '';
@@ -1546,13 +1800,18 @@ document.addEventListener('DOMContentLoaded', () => {
       pendingPoints.forEach(pt => {
         const card = document.createElement('div');
         card.className = 'admin-proposal-card';
+        const gmapsCheckUrl = `https://www.google.com/maps?q=${encodeURIComponent(pt.latitude)},${encodeURIComponent(pt.longitude)}`;
         card.innerHTML = `
           <div class="admin-proposal-title">🎄 ${escapeHTML(pt.name)}</div>
           <div class="admin-proposal-meta">
-            👤 Per @${escapeHTML(pt.submitted_by)} | 📅 ${new Date(pt.created_at).toLocaleDateString()}
+            👤 Autor/s (públic): <strong>${escapeHTML(pt.submitted_by || 'Anònim')}</strong> | 📅 ${new Date(pt.created_at).toLocaleDateString()}
+            <div>${buildAdminProposerBadgeHTML(pt, true)}</div>
           </div>
           ${pt.description ? `<p style="font-size:0.85rem; color:#444; margin-bottom:8px;">"${escapeHTML(pt.description)}"</p>` : ''}
-          <div style="font-size:0.8rem; color:#666; margin-bottom:8px;">Coordenades: ${pt.latitude}, ${pt.longitude}</div>
+          <div style="font-size:0.8rem; color:#666; margin-bottom:8px;">
+            📍 Coordenades: ${pt.latitude}, ${pt.longitude}
+            <a href="${gmapsCheckUrl}" target="_blank" rel="noopener noreferrer" style="margin-left:8px; color:#165a3c; font-weight:700; text-decoration:underline;">🗺️ Veure a Google Maps ↗</a>
+          </div>
           <div class="admin-actions">
             <button class="btn-approve" onclick="adminApprovePoint('${pt.id}')">✓ ACCEPTAR</button>
             <button class="btn-reject" onclick="adminRejectPoint('${pt.id}')">✕ REBUTJAR</button>
@@ -1577,6 +1836,7 @@ document.addEventListener('DOMContentLoaded', () => {
 
       const rStats = window.db.getPointRatingStats(pt.id);
       const rBadge = rStats.count > 0 ? ` | 🔴 <strong>${rStats.average}</strong>/5 (${rStats.count})` : '';
+      const proposerBadge = buildAdminProposerBadgeHTML(pt, false);
 
       card.innerHTML = `
         <div style="display:flex; justify-content:space-between; align-items:center;">
@@ -1584,7 +1844,8 @@ document.addEventListener('DOMContentLoaded', () => {
           <div>${statusBadge}</div>
         </div>
         <div class="admin-proposal-meta">
-          👤 @${escapeHTML(pt.submitted_by)}${rBadge}
+          👤 Autor/s: <strong>${escapeHTML(pt.submitted_by || 'Anònim')}</strong>${rBadge}
+          ${proposerBadge ? `<div>${proposerBadge}</div>` : ''}
         </div>
         <div class="admin-actions">
           <button class="btn-edit" onclick="adminOpenEditModal('${pt.id}')">✏️ EDITAR</button>
@@ -1736,6 +1997,8 @@ document.addEventListener('DOMContentLoaded', () => {
     document.getElementById('edit-municipality').value = pt.municipality;
     document.getElementById('edit-lat').value = pt.latitude;
     document.getElementById('edit-lng').value = pt.longitude;
+    const editPasteEl = document.getElementById('edit-coords-paste');
+    if (editPasteEl) editPasteEl.value = '';
     document.getElementById('edit-description').value = pt.description || '';
     const propEl = document.getElementById('edit-proposer');
     if (propEl) propEl.value = pt.submitted_by || '';
@@ -1743,6 +2006,49 @@ document.addEventListener('DOMContentLoaded', () => {
 
     showModal('modal-edit-pessebre');
   };
+
+  const editCoordsPasteInput = document.getElementById('edit-coords-paste');
+  const btnEditSelectMapLoc = document.getElementById('btn-edit-select-map-location');
+  const btnEditOpenGmaps = document.getElementById('btn-edit-open-gmaps');
+
+  if (editCoordsPasteInput) {
+    const applyEditPaste = () => {
+      const raw = editCoordsPasteInput.value.trim();
+      if (!raw) return;
+      const parsed = parseCoordinatesInput(raw);
+      if (parsed && parsed.error === 'short_link') {
+        showToast('⚠️ A Google Maps copia les coordenades (ex. 41.9461, 2.0211) en lloc de l\'enllaç curt.');
+        return;
+      }
+      if (parsed && isValidLatLng(parsed.lat, parsed.lng)) {
+        document.getElementById('edit-lat').value = parsed.lat.toFixed(6);
+        document.getElementById('edit-lng').value = parsed.lng.toFixed(6);
+        editCoordsPasteInput.value = `${parsed.lat.toFixed(6)}, ${parsed.lng.toFixed(6)}`;
+        showToast('📍 Coordenades actualitzades des de Google Maps!');
+      }
+    };
+    editCoordsPasteInput.addEventListener('change', applyEditPaste);
+    editCoordsPasteInput.addEventListener('paste', () => setTimeout(applyEditPaste, 20));
+  }
+
+  if (btnEditSelectMapLoc) {
+    btnEditSelectMapLoc.addEventListener('click', () => {
+      mapSelectionTarget = 'edit';
+      hideAllModals();
+      enableMapLocationSelection();
+    });
+  }
+
+  if (btnEditOpenGmaps) {
+    btnEditOpenGmaps.addEventListener('click', () => {
+      const lat = document.getElementById('edit-lat').value;
+      const lng = document.getElementById('edit-lng').value;
+      const url = (lat && lng)
+        ? `https://www.google.com/maps?q=${encodeURIComponent(lat)},${encodeURIComponent(lng)}`
+        : 'https://www.google.com/maps/@41.9461,2.0211,15z';
+      window.open(url, '_blank', 'noopener,noreferrer');
+    });
+  }
 
   const formEditPessebre = document.getElementById('form-edit-pessebre');
   formEditPessebre.addEventListener('submit', (e) => {

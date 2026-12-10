@@ -560,11 +560,35 @@ body.pessebre-registration-closed .btn-floating-wikiloc {
   100% { box-shadow: 0 0 0 0 rgba(229, 184, 105, 0); }
 }
 
+.map-selection-banner-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-shrink: 0;
+}
+
+.btn-banner-layer {
+  background: rgba(212, 175, 55, 0.22);
+  border: 1px solid var(--accent-gold);
+  color: #fff6dc;
+  padding: 5px 11px;
+  border-radius: 12px;
+  cursor: pointer;
+  font-size: 0.8rem;
+  font-weight: 700;
+  white-space: nowrap;
+  transition: background 0.2s ease;
+}
+
+.btn-banner-layer:hover {
+  background: rgba(212, 175, 55, 0.38);
+}
+
 .btn-cancel-select {
   background: rgba(255, 255, 255, 0.2);
   border: none;
   color: white;
-  padding: 4px 10px;
+  padding: 5px 11px;
   border-radius: 12px;
   cursor: pointer;
   font-size: 0.8rem;
@@ -857,6 +881,25 @@ body.pessebre-registration-closed .btn-floating-wikiloc {
   align-items: center;
 }
 
+.location-picker-stack {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.location-tools-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.location-tools-row .btn-pick-location {
+  flex: 1 1 auto;
+  text-align: center;
+  padding: 9px 11px;
+  font-size: 0.8rem;
+}
+
 .btn-pick-location {
   background: linear-gradient(135deg, #1f523b 0%, #0d3322 100%);
   color: #f7dc88;
@@ -874,6 +917,78 @@ body.pessebre-registration-closed .btn-floating-wikiloc {
   background: linear-gradient(135deg, #28664b 0%, #14452f 100%);
   color: #ffffff;
   transform: translateY(-1px);
+}
+
+.btn-pick-gps {
+  background: linear-gradient(135deg, #1c4c6b 0%, #0f2f44 100%);
+  color: #e8f5ff;
+  border-color: #7bb4d9;
+}
+
+.btn-pick-gps:hover {
+  background: linear-gradient(135deg, #256188 0%, #15405c 100%);
+  color: #ffffff;
+}
+
+.btn-pick-gmaps {
+  background: #fdfbf7;
+  color: #522415;
+  border-color: #c59b43;
+}
+
+.btn-pick-gmaps:hover {
+  background: #f5ead3;
+  color: #2d140c;
+}
+
+.coords-helper-status {
+  font-size: 0.78rem;
+  line-height: 1.35;
+  color: #6e5846;
+  background: #faf5ea;
+  border: 1px dashed #d7c39a;
+  border-radius: 8px;
+  padding: 7px 10px;
+}
+
+.coords-helper-status.is-valid {
+  color: #165a3c;
+  background: #edf8f2;
+  border: 1px solid #86c7a6;
+}
+
+.coords-helper-status.is-warning {
+  color: #8a3c0c;
+  background: #fff4e8;
+  border: 1px solid #e7b07c;
+}
+
+.coords-verify-link {
+  color: #165a3c;
+  font-weight: 800;
+  text-decoration: underline;
+  margin-left: 6px;
+  white-space: nowrap;
+}
+
+.admin-proposer-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  margin-top: 5px;
+  padding: 3px 9px;
+  border-radius: 8px;
+  background: #f4ece0;
+  border: 1px solid #d4b98c;
+  color: #4a2414;
+  font-size: 0.77rem;
+  font-weight: 700;
+}
+
+.admin-proposer-badge.is-different {
+  background: #fff3db;
+  border-color: #d49b37;
+  color: #6b3408;
 }
 
 .form-actions {
