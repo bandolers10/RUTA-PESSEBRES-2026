@@ -1783,6 +1783,35 @@ document.addEventListener('DOMContentLoaded', () => {
   if (adminTabUsers) adminTabUsers.addEventListener('click', () => activateAdminTab('users'));
   if (adminTabTelegram) adminTabTelegram.addEventListener('click', () => activateAdminTab('telegram'));
 
+  const btnTgDetectChat = document.getElementById('btn-tg-detect-chat');
+  if (btnTgDetectChat) {
+    btnTgDetectChat.addEventListener('click', async () => {
+      const token = (document.getElementById('tg-bot-token')?.value || '').trim();
+      if (!token) {
+        showTgStatus('⚠️ Enganxa primer el Bot Token de @BotFather.', false);
+        return;
+      }
+      btnTgDetectChat.disabled = true;
+      const prevTxt = btnTgDetectChat.textContent;
+      btnTgDetectChat.textContent = '🔍 ...';
+      try {
+        const res = await window.db.detectTelegramChatId(token);
+        if (res.ok) {
+          const chatEl = document.getElementById('tg-chat-id');
+          if (chatEl) chatEl.value = res.chatId;
+          const who = res.label ? ` (${res.label})` : '';
+          showTgStatus(`✅ Chat ID detectat: ${res.chatId}${who}! Ara prem «Enviar prova» i «Desar configuració».`, true);
+          showToast(`✅ Chat ID detectat: ${res.chatId}`);
+        } else {
+          showTgStatus(`⚠️ ${res.error}`, false);
+        }
+      } finally {
+        btnTgDetectChat.disabled = false;
+        btnTgDetectChat.textContent = prevTxt;
+      }
+    });
+  }
+
   const btnTgSave = document.getElementById('btn-tg-save');
   if (btnTgSave) {
     btnTgSave.addEventListener('click', async () => {

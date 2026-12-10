@@ -19,7 +19,7 @@
   <link href="https://fonts.googleapis.com/css2?family=Alex+Brush&family=Cinzel:wght@600;700;800;900&family=Cormorant+Garamond:ital,wght@0,600;0,700;1,400;1,600&family=Montserrat:wght@400;500;600;700;800&family=Playfair+Display:ital,wght@0,600;0,700;0,900;1,400;1,700&display=swap" rel="stylesheet">
 
   <!-- Custom CSS -->
-  <link rel="stylesheet" href="styles.css?v=20261210b">
+  <link rel="stylesheet" href="styles.css?v=20261210c">
 </head>
 <body>
 
@@ -416,11 +416,14 @@
               </div>
               <div class="form-group" style="margin-bottom:0;">
                 <label class="form-label" for="tg-chat-id">Chat ID de l'Admin</label>
-                <input type="text" id="tg-chat-id" class="form-input" placeholder="Ex: 123456789" autocomplete="off">
+                <div style="display:flex; gap:6px;">
+                  <input type="text" id="tg-chat-id" class="form-input" placeholder="Ex: 123456789" autocomplete="off">
+                  <button type="button" class="btn-pick-location btn-pick-gmaps" id="btn-tg-detect-chat" style="padding:8px 10px; font-size:0.78rem;" title="Detectar automàticament el Chat ID des de l'últim missatge al bot">🔍 Detectar</button>
+                </div>
               </div>
             </div>
             <div class="tg-hint">
-              💡 Si no saps el Chat ID: envia <code>/start</code> al teu bot i obre <code>https://api.telegram.org/botEL_TEU_TOKEN/getUpdates</code> al navegador.
+              💡 Envia <code>hola</code> al teu bot a Telegram, enganxa el Bot Token aquí dalt i prem <strong>🔍 Detectar</strong> per omplir el Chat ID automàticament!
             </div>
 
             <div class="tg-events-title">Quins avisos vols rebre?</div>
@@ -536,7 +539,7 @@
 
   <!-- Configuració i Base de Dades -->
   <script src="config.js"></script>
-  <script src="db.js?v=20261210b"></script>
-  <script src="app.js?v=20261210b"></script>
+  <script src="db.js?v=20261210c"></script>
+  <script src="app.js?v=20261210c"></script>
 </body>
 </html>

@@ -939,6 +939,35 @@ class PessebresDB {
     return await this.sendTelegramRaw(cfg.botToken, cfg.chatId, msg);
   }
 
+  async detectTelegramChatId(botToken) {
+    const token = String(botToken || '').trim();
+    if (!token) {
+      return { ok: false, error: 'Enganxa primer el Bot Token de @BotFather.' };
+    }
+    try {
+      const res = await fetch(`https://api.telegram.org/bot${encodeURIComponent(token)}/getUpdates`);
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok || !data.ok) {
+        return { ok: false, error: data.description || `Error HTTP ${res.status} (revisa el Bot Token)` };
+      }
+      const updates = Array.isArray(data.result) ? data.result : [];
+      for (let i = updates.length - 1; i >= 0; i--) {
+        const u = updates[i];
+        const chat = u.message?.chat || u.edited_message?.chat || u.my_chat_member?.chat || u.channel_post?.chat;
+        if (chat && chat.id !== undefined) {
+          const label = chat.title || [chat.first_name, chat.last_name].filter(Boolean).join(' ') || chat.username || '';
+          return { ok: true, chatId: String(chat.id), label };
+        }
+      }
+      return {
+        ok: false,
+        error: 'Encara no es veu cap missatge. Obre el teu bot a Telegram, envia-li "hola" i torna a prémer Detectar.'
+      };
+    } catch (err) {
+      return { ok: false, error: err && err.message ? err.message : 'Error connectant amb Telegram' };
+    }
+  }
+
   isPessebreRegistrationClosed() {
     return localStorage.getItem(this.getRegistrationClosedKey()) === 'true';
   }
