@@ -19,7 +19,7 @@
   <link href="https://fonts.googleapis.com/css2?family=Alex+Brush&family=Cinzel:wght@600;700;800;900&family=Cormorant+Garamond:ital,wght@0,600;0,700;1,400;1,600&family=Montserrat:wght@400;500;600;700;800&family=Playfair+Display:ital,wght@0,600;0,700;0,900;1,400;1,700&display=swap" rel="stylesheet">
 
   <!-- Custom CSS -->
-  <link rel="stylesheet" href="styles.css?v=20261210">
+  <link rel="stylesheet" href="styles.css?v=20261210b">
 </head>
 <body>
 
@@ -371,6 +371,7 @@
           <button class="admin-tab-btn active" id="admin-tab-pending">Pendents (<span id="count-pending">0</span>)</button>
           <button class="admin-tab-btn" id="admin-tab-approved">Pessebres (<span id="count-all">0</span>)</button>
           <button class="admin-tab-btn" id="admin-tab-users">👥 Usuaris (<span id="count-users">0</span>)</button>
+          <button class="admin-tab-btn" id="admin-tab-telegram">✈️ Telegram</button>
         </div>
 
         <!-- SECCIÓ PENDENTS -->
@@ -391,6 +392,70 @@
         <div id="admin-view-users" style="display: none;">
           <div id="admin-users-container">
             <!-- Omplert dinàmicament per JS -->
+          </div>
+        </div>
+
+        <!-- SECCIÓ NOTIFICACIONS TELEGRAM (NOMÉS ADMIN) -->
+        <div id="admin-view-telegram" style="display: none;">
+          <div class="tg-config-box">
+            <div class="tg-master-row">
+              <div>
+                <div class="tg-master-title">✈️ Avisos automàtics per Telegram</div>
+                <div class="tg-master-sub">Rep en temps real al teu Telegram les novetats que triïs aquí sota.</div>
+              </div>
+              <label class="tg-switch">
+                <input type="checkbox" id="tg-enabled">
+                <span class="tg-switch-slider"></span>
+              </label>
+            </div>
+
+            <div class="tg-creds-grid">
+              <div class="form-group" style="margin-bottom:0;">
+                <label class="form-label" for="tg-bot-token">Bot Token (@BotFather)</label>
+                <input type="password" id="tg-bot-token" class="form-input" placeholder="123456789:AAH..." autocomplete="off">
+              </div>
+              <div class="form-group" style="margin-bottom:0;">
+                <label class="form-label" for="tg-chat-id">Chat ID de l'Admin</label>
+                <input type="text" id="tg-chat-id" class="form-input" placeholder="Ex: 123456789" autocomplete="off">
+              </div>
+            </div>
+            <div class="tg-hint">
+              💡 Si no saps el Chat ID: envia <code>/start</code> al teu bot i obre <code>https://api.telegram.org/botEL_TEU_TOKEN/getUpdates</code> al navegador.
+            </div>
+
+            <div class="tg-events-title">Quins avisos vols rebre?</div>
+            <div class="tg-events-list">
+              <label class="tg-event-item">
+                <input type="checkbox" id="tg-evt-new-pessebre" checked>
+                <span>🎄 <strong>Nous pessebres pendents de validar</strong> (amb enllaç a Google Maps i compte proposador)</span>
+              </label>
+              <label class="tg-event-item">
+                <input type="checkbox" id="tg-evt-edit-pessebre" checked>
+                <span>✏️ <strong>Modificacions, aprovacions i eliminacions</strong> de pessebres</span>
+              </label>
+              <label class="tg-event-item">
+                <input type="checkbox" id="tg-evt-new-user" checked>
+                <span>👤 <strong>Nous participants registrats</strong> (i usuaris eliminats)</span>
+              </label>
+              <label class="tg-event-item">
+                <input type="checkbox" id="tg-evt-visits" checked>
+                <span>✅ <strong>Visites marcades / desmarcades</strong> als pessebres</span>
+              </label>
+              <label class="tg-event-item">
+                <input type="checkbox" id="tg-evt-ratings" checked>
+                <span>🔴 <strong>Valoracions</strong> (boles de Nadal)</span>
+              </label>
+              <label class="tg-event-item">
+                <input type="checkbox" id="tg-evt-completed" checked>
+                <span>🏆 <strong>Ruta completada al 100%</strong> (nou membre al Passeig de la Fama)</span>
+              </label>
+            </div>
+
+            <div class="tg-actions-row">
+              <button type="button" class="btn-pick-location btn-pick-gmaps" id="btn-tg-test">📨 Enviar prova</button>
+              <button type="button" class="btn-primary" id="btn-tg-save">💾 Desar configuració</button>
+            </div>
+            <div id="tg-status-msg" class="tg-status-msg" style="display:none;"></div>
           </div>
         </div>
       </div>
@@ -471,7 +536,7 @@
 
   <!-- Configuració i Base de Dades -->
   <script src="config.js"></script>
-  <script src="db.js?v=20261210"></script>
-  <script src="app.js?v=20261210"></script>
+  <script src="db.js?v=20261210b"></script>
+  <script src="app.js?v=20261210b"></script>
 </body>
 </html>

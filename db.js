@@ -805,6 +805,140 @@ class PessebresDB {
     return this.isDemo ? 'pessebres_2026_demo_reg_closed' : 'pessebres_2026_reg_closed';
   }
 
+  getTelegramConfigKey() {
+    return this.isDemo ? 'pessebres_2026_demo_telegram_cfg' : 'pessebres_2026_telegram_cfg';
+  }
+
+  getDefaultTelegramConfig() {
+    const ext = window.SUPABASE_CONFIG || {};
+    return {
+      enabled: false,
+      botToken: (ext.telegramBotToken || '').trim(),
+      chatId: (ext.telegramChatId || '').trim(),
+      events: {
+        newPessebre: true,
+        editPessebre: true,
+        newUser: true,
+        visits: true,
+        ratings: true,
+        routeCompleted: true
+      }
+    };
+  }
+
+  getTelegramConfig() {
+    const defaults = this.getDefaultTelegramConfig();
+    try {
+      const raw = localStorage.getItem(this.getTelegramConfigKey());
+      if (!raw) return defaults;
+      const parsed = JSON.parse(raw);
+      return {
+        enabled: Boolean(parsed.enabled),
+        botToken: typeof parsed.botToken === 'string' ? parsed.botToken.trim() : defaults.botToken,
+        chatId: typeof parsed.chatId === 'string' ? parsed.chatId.trim() : defaults.chatId,
+        events: {
+          ...defaults.events,
+          ...(parsed.events || {})
+        }
+      };
+    } catch (e) {
+      return defaults;
+    }
+  }
+
+  async persistAdminMetaToCloud() {
+    if (this.isDemo || !this.isCloudEnabled || !this.supabase) return;
+    try {
+      const isClosed = this.isPessebreRegistrationClosed();
+      const tgCfg = this.getTelegramConfig();
+      const tgEncoded = encodeURIComponent(JSON.stringify(tgCfg));
+      const flagMeta = `muni:Sant Feliu Sasserra|41.9461,2.0211|Bages|reg_closed:${isClosed ? '1' : '0'}|tg:${tgEncoded}`;
+      await this.supabase.from('users').upsert([{
+        id: 'usr_admin',
+        username: 'admin',
+        email: flagMeta,
+        role: 'ADMIN'
+      }], { onConflict: 'id' });
+    } catch (err) {
+      console.warn("Error sincronitzant configuració d'admin a Supabase:", err);
+    }
+  }
+
+  async saveTelegramConfig(nextCfg) {
+    const defaults = this.getDefaultTelegramConfig();
+    const cleanCfg = {
+      enabled: Boolean(nextCfg && nextCfg.enabled),
+      botToken: String((nextCfg && nextCfg.botToken) || '').trim(),
+      chatId: String((nextCfg && nextCfg.chatId) || '').trim(),
+      events: {
+        newPessebre: nextCfg && nextCfg.events ? Boolean(nextCfg.events.newPessebre) : defaults.events.newPessebre,
+        editPessebre: nextCfg && nextCfg.events ? Boolean(nextCfg.events.editPessebre) : defaults.events.editPessebre,
+        newUser: nextCfg && nextCfg.events ? Boolean(nextCfg.events.newUser) : defaults.events.newUser,
+        visits: nextCfg && nextCfg.events ? Boolean(nextCfg.events.visits) : defaults.events.visits,
+        ratings: nextCfg && nextCfg.events ? Boolean(nextCfg.events.ratings) : defaults.events.ratings,
+        routeCompleted: nextCfg && nextCfg.events ? Boolean(nextCfg.events.routeCompleted) : defaults.events.routeCompleted
+      }
+    };
+    localStorage.setItem(this.getTelegramConfigKey(), JSON.stringify(cleanCfg));
+    await this.persistAdminMetaToCloud();
+    window.dispatchEvent(new CustomEvent('db:changed'));
+    return cleanCfg;
+  }
+
+  escapeTelegramHtml(val) {
+    return String(val ?? '')
+      .replace(/&/g, '&amp;')
+      .replace(/</g, '&lt;')
+      .replace(/>/g, '&gt;');
+  }
+
+  async sendTelegramRaw(botToken, chatId, text, replyMarkup = null) {
+    const token = String(botToken || '').trim();
+    const chat = String(chatId || '').trim();
+    if (!token || !chat) {
+      return { ok: false, error: 'Falta el Bot Token o el Chat ID.' };
+    }
+    try {
+      const payload = {
+        chat_id: chat,
+        text,
+        parse_mode: 'HTML',
+        disable_web_page_preview: true
+      };
+      if (replyMarkup) payload.reply_markup = replyMarkup;
+
+      const res = await fetch(`https://api.telegram.org/bot${encodeURIComponent(token)}/sendMessage`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(payload)
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok || !data.ok) {
+        return { ok: false, error: data.description || `Error HTTP ${res.status}` };
+      }
+      return { ok: true };
+    } catch (err) {
+      return { ok: false, error: err && err.message ? err.message : 'Error de connexió amb Telegram' };
+    }
+  }
+
+  notifyTelegramEvent(eventKey, text, replyMarkup = null) {
+    if (this.isDemo) return;
+    const cfg = this.getTelegramConfig();
+    if (!cfg.enabled || !cfg.botToken || !cfg.chatId) return;
+    if (eventKey && cfg.events && cfg.events[eventKey] === false) return;
+    this.sendTelegramRaw(cfg.botToken, cfg.chatId, text, replyMarkup).catch(() => {});
+  }
+
+  async sendTelegramTest(overrideCfg = null) {
+    const cfg = overrideCfg || this.getTelegramConfig();
+    const msg =
+      `🎄 <b>RUTA DELS PESSEBRES 2026</b>\n\n` +
+      `✅ <b>Connexió amb Telegram correcta!</b>\n` +
+      `A partir d'ara rebràs aquí els avisos que tinguis activats al Panell d'Administració.`;
+    return await this.sendTelegramRaw(cfg.botToken, cfg.chatId, msg);
+  }
+
   isPessebreRegistrationClosed() {
     return localStorage.getItem(this.getRegistrationClosedKey()) === 'true';
   }
@@ -812,20 +946,14 @@ class PessebresDB {
   async setPessebreRegistrationClosed(closed) {
     const isClosed = Boolean(closed);
     localStorage.setItem(this.getRegistrationClosedKey(), isClosed ? 'true' : 'false');
+    await this.persistAdminMetaToCloud();
 
-    if (!this.isDemo && this.isCloudEnabled && this.supabase) {
-      try {
-        const flagMeta = `muni:Sant Feliu Sasserra|41.9461,2.0211|Bages|reg_closed:${isClosed ? '1' : '0'}`;
-        await this.supabase.from('users').upsert([{
-          id: 'usr_admin',
-          username: 'admin',
-          email: flagMeta,
-          role: 'ADMIN'
-        }], { onConflict: 'id' });
-      } catch (err) {
-        console.warn("Error sincronitzant estat de registre a Supabase:", err);
-      }
-    }
+    this.notifyTelegramEvent(
+      'editPessebre',
+      isClosed
+        ? `🔒 <b>REGISTRE DE NOUS PESSEBRES TANCAT</b>`
+        : `🟢 <b>REGISTRE DE NOUS PESSEBRES REOBERT</b>`
+    );
 
     window.dispatchEvent(new CustomEvent('db:changed'));
     return isClosed;
@@ -929,9 +1057,18 @@ class PessebresDB {
 
       if (!resUsers.error && resUsers.data) {
         const adminRow = resUsers.data.find(u => u.id === 'usr_admin' || u.role === 'ADMIN');
-        if (adminRow && typeof adminRow.email === 'string' && adminRow.email.includes('|reg_closed:')) {
-          const closedCloud = adminRow.email.includes('|reg_closed:1');
-          localStorage.setItem(this.getRegistrationClosedKey(), closedCloud ? 'true' : 'false');
+        if (adminRow && typeof adminRow.email === 'string') {
+          if (adminRow.email.includes('|reg_closed:')) {
+            const closedCloud = adminRow.email.includes('|reg_closed:1');
+            localStorage.setItem(this.getRegistrationClosedKey(), closedCloud ? 'true' : 'false');
+          }
+          const tgMatch = adminRow.email.match(/\|tg:([^|]+)/);
+          if (tgMatch && tgMatch[1]) {
+            try {
+              const parsedTg = JSON.parse(decodeURIComponent(tgMatch[1]));
+              localStorage.setItem(this.getTelegramConfigKey(), JSON.stringify(parsedTg));
+            } catch (e) {}
+          }
         }
         const sanitizedUsers = resUsers.data.map(u => this.sanitizeUserObject(u));
         localStorage.setItem(DB_KEYS.USERS, JSON.stringify(sanitizedUsers));
@@ -1105,6 +1242,14 @@ class PessebresDB {
       }
     }
 
+    const comarcaPart = newUser.comarca ? ` (${newUser.comarca})` : '';
+    this.notifyTelegramEvent(
+      'newUser',
+      `👤 <b>NOU PARTICIPANT REGISTRAT!</b>\n\n` +
+      `🎅 <b>Nom:</b> ${this.escapeTelegramHtml(newUser.username)}\n` +
+      `📍 <b>Població:</b> ${this.escapeTelegramHtml(newUser.municipality + comarcaPart)}`
+    );
+
     window.dispatchEvent(new CustomEvent('db:changed'));
     return { user: newUser, isNew: true, isAdmin: false };
   }
@@ -1117,6 +1262,7 @@ class PessebresDB {
   async deleteUser(userId) {
     if (!userId || userId === 'usr_admin') return;
     let users = this.getUsers();
+    const deletedUser = users.find(u => u.id === userId);
     users = users.filter(u => u.id !== userId);
     localStorage.setItem(DB_KEYS.USERS, JSON.stringify(users));
 
@@ -1136,6 +1282,14 @@ class PessebresDB {
     const current = this.getCurrentUser();
     if (current && current.id === userId) {
       localStorage.removeItem(DB_KEYS.CURRENT_USER);
+    }
+
+    if (deletedUser) {
+      this.notifyTelegramEvent(
+        'newUser',
+        `🗑️ <b>USUARI ELIMINAT</b>\n\n` +
+        `🎅 ${this.escapeTelegramHtml(deletedUser.username)}${deletedUser.municipality ? ` (${this.escapeTelegramHtml(deletedUser.municipality)})` : ''}`
+      );
     }
 
     window.dispatchEvent(new CustomEvent('db:changed'));
@@ -1300,6 +1454,24 @@ class PessebresDB {
       await this.supabase.from('nativity_points').insert([cloudPoint]);
     }
 
+    const mapsUrl = `https://www.google.com/maps?q=${encodeURIComponent(newPoint.latitude)},${encodeURIComponent(newPoint.longitude)}`;
+    const proposerLine = proposerObj && proposerObj.username
+      ? `🧾 <b>Compte proposador:</b> @${this.escapeTelegramHtml(proposerObj.username)}${proposerObj.municipality ? ` (${this.escapeTelegramHtml(proposerObj.municipality)})` : ''}\n`
+      : '';
+    const descLine = newPoint.description
+      ? `📝 <b>Descripció:</b> ${this.escapeTelegramHtml(newPoint.description)}\n`
+      : '';
+    this.notifyTelegramEvent(
+      'newPessebre',
+      `🎄 <b>NOU PESSEBRE PER VALIDAR!</b>\n\n` +
+      `🏷️ <b>Nom:</b> ${this.escapeTelegramHtml(newPoint.name)}\n` +
+      `👤 <b>Autor/s (públic):</b> ${this.escapeTelegramHtml(newPoint.submitted_by)}\n` +
+      proposerLine +
+      descLine +
+      `📍 <b>Coords:</b> <code>${this.escapeTelegramHtml(newPoint.latitude)}, ${this.escapeTelegramHtml(newPoint.longitude)}</code>`,
+      { inline_keyboard: [[{ text: '🗺️ Comprovar a Google Maps', url: mapsUrl }]] }
+    );
+
     window.dispatchEvent(new CustomEvent('db:changed'));
     return newPoint;
   }
@@ -1308,11 +1480,22 @@ class PessebresDB {
     const points = this.getPoints();
     const index = points.findIndex(p => p.id === id);
     if (index !== -1) {
+      const prevStatus = points[index].status;
       points[index].status = newStatus;
       localStorage.setItem(DB_KEYS.POINTS, JSON.stringify(points));
 
       if (!this.isDemo && this.isCloudEnabled && this.supabase) {
         await this.supabase.from('nativity_points').update({ status: newStatus }).eq('id', id);
+      }
+
+      if (prevStatus !== newStatus) {
+        const icon = newStatus === 'APPROVED' ? '✅' : (newStatus === 'REJECTED' ? '❌' : '📌');
+        this.notifyTelegramEvent(
+          'editPessebre',
+          `${icon} <b>ESTAT DE PESSEBRE ACTUALITZAT</b>\n\n` +
+          `🎄 <b>${this.escapeTelegramHtml(points[index].name)}</b>\n` +
+          `📌 ${this.escapeTelegramHtml(prevStatus)} → <b>${this.escapeTelegramHtml(newStatus)}</b>`
+        );
       }
 
       window.dispatchEvent(new CustomEvent('db:changed'));
@@ -1325,6 +1508,7 @@ class PessebresDB {
     const points = this.getPoints();
     const index = points.findIndex(p => p.id === id);
     if (index !== -1) {
+      const prevPoint = { ...points[index] };
       const nextSubmittedBy = updatedData.submitted_by !== undefined
         ? (updatedData.submitted_by.trim() || 'Anònim')
         : (points[index].submitted_by || 'Anònim');
@@ -1364,6 +1548,26 @@ class PessebresDB {
         }).eq('id', id);
       }
 
+      const changes = [];
+      if (prevPoint.name !== points[index].name) changes.push(`🏷️ Nom: ${this.escapeTelegramHtml(prevPoint.name)} → <b>${this.escapeTelegramHtml(points[index].name)}</b>`);
+      if (prevPoint.submitted_by !== points[index].submitted_by) changes.push(`👤 Autor/s: ${this.escapeTelegramHtml(prevPoint.submitted_by)} → <b>${this.escapeTelegramHtml(points[index].submitted_by)}</b>`);
+      if (prevPoint.status !== points[index].status) changes.push(`📌 Estat: ${this.escapeTelegramHtml(prevPoint.status)} → <b>${this.escapeTelegramHtml(points[index].status)}</b>`);
+      if (prevPoint.description !== points[index].description) changes.push(`📝 Descripció actualitzada`);
+      if (Number(prevPoint.latitude) !== Number(points[index].latitude) || Number(prevPoint.longitude) !== Number(points[index].longitude)) {
+        changes.push(`📍 Coords: <code>${this.escapeTelegramHtml(points[index].latitude)}, ${this.escapeTelegramHtml(points[index].longitude)}</code>`);
+      }
+      if (changes.length > 0) {
+        const actor = this.getCurrentUser();
+        const actorLine = actor ? `\n🛠️ Editat per: <b>${this.escapeTelegramHtml(actor.username)}</b>` : '';
+        this.notifyTelegramEvent(
+          'editPessebre',
+          `✏️ <b>PESSEBRE MODIFICAT</b>\n\n` +
+          `🎄 <b>${this.escapeTelegramHtml(points[index].name)}</b>\n` +
+          changes.join('\n') +
+          actorLine
+        );
+      }
+
       window.dispatchEvent(new CustomEvent('db:changed'));
       return points[index];
     }
@@ -1371,6 +1575,7 @@ class PessebresDB {
   }
 
   async deletePoint(id) {
+    const deletedPoint = this.getPointById(id);
     this.addDeletedPointId(id);
 
     const points = this.getPoints().filter(p => p.id !== id);
@@ -1386,6 +1591,15 @@ class PessebresDB {
       } catch (err) {
         console.warn("Error eliminant pessebre de Supabase:", err);
       }
+    }
+
+    if (deletedPoint) {
+      this.notifyTelegramEvent(
+        'editPessebre',
+        `🗑️ <b>PESSEBRE ELIMINAT</b>\n\n` +
+        `🎄 <b>${this.escapeTelegramHtml(deletedPoint.name)}</b>\n` +
+        `👤 Autor/s: ${this.escapeTelegramHtml(deletedPoint.submitted_by || 'Anònim')}`
+      );
     }
 
     window.dispatchEvent(new CustomEvent('db:changed'));
@@ -1478,6 +1692,35 @@ class PessebresDB {
       }
     }
 
+    const rUser = this.getUsers().find(u => u.id === userId) || this.getCurrentUser();
+    const rPoint = this.getPointById(pointId);
+    const rUserLabel = rUser
+      ? `<b>${this.escapeTelegramHtml(rUser.username)}</b>${rUser.municipality ? ` (${this.escapeTelegramHtml(rUser.municipality)})` : ''}`
+      : this.escapeTelegramHtml(userId);
+    const rPointName = rPoint ? rPoint.name : pointId;
+    const balls = `${'🔴'.repeat(r)}${'⚪'.repeat(5 - r)} (${r}/5)`;
+    this.notifyTelegramEvent(
+      'ratings',
+      `🔴 <b>NOVA VALORACIÓ</b>\n\n` +
+      `🎅 ${rUserLabel}\n` +
+      `🎄 Pessebre: <b>${this.escapeTelegramHtml(rPointName)}</b>\n` +
+      `⭐ Nota: ${balls}`
+    );
+
+    if (existingIndex === -1) {
+      const totalApproved = this.getApprovedPoints().length;
+      const userVisitsCount = this.getUserVisits(userId).length;
+      if (totalApproved > 0 && userVisitsCount >= totalApproved) {
+        this.notifyTelegramEvent(
+          'routeCompleted',
+          `🏆 <b>RUTA COMPLETADA! NOU MEMBRE AL PASSEIG DE LA FAMA!</b> 🌟\n\n` +
+          `🎅 ${rUserLabel} ha completat tots els pessebres!\n` +
+          `🎄 Últim pessebre: <b>${this.escapeTelegramHtml(rPointName)}</b>\n` +
+          `📊 Progrés: <b>${userVisitsCount} / ${totalApproved}</b>`
+        );
+      }
+    }
+
     window.dispatchEvent(new CustomEvent('db:changed'));
     return { rating: r, stats: this.getPointRatingStats(pointId) };
   }
@@ -1497,6 +1740,22 @@ class PessebresDB {
         await this.supabase.from('visits').delete().eq('user_id', userId).eq('nativity_point_id', pointId);
       }
 
+      const vUser = this.getUsers().find(u => u.id === userId) || this.getCurrentUser();
+      const vPoint = this.getPointById(pointId);
+      const vUserLabel = vUser
+        ? `<b>${this.escapeTelegramHtml(vUser.username)}</b>${vUser.municipality ? ` (${this.escapeTelegramHtml(vUser.municipality)})` : ''}`
+        : this.escapeTelegramHtml(userId);
+      const vPointName = vPoint ? vPoint.name : pointId;
+      const totalApproved = this.getApprovedPoints().length;
+      const userVisitsCount = this.getUserVisits(userId).length;
+      this.notifyTelegramEvent(
+        'visits',
+        `↩️ <b>VISITA DESMARCADA</b>\n\n` +
+        `🎅 ${vUserLabel}\n` +
+        `🎄 Pessebre: <b>${this.escapeTelegramHtml(vPointName)}</b>\n` +
+        `📊 Progrés: <b>${userVisitsCount} / ${totalApproved}</b>`
+      );
+
       window.dispatchEvent(new CustomEvent('db:changed'));
       return { visited: false, visitCount: this.getVisitCountForPoint(pointId) };
     } else {
@@ -1511,6 +1770,33 @@ class PessebresDB {
 
       if (!this.isDemo && this.isCloudEnabled && this.supabase) {
         await this.supabase.from('visits').insert([newVisit]);
+      }
+
+      const vUser = this.getUsers().find(u => u.id === userId) || this.getCurrentUser();
+      const vPoint = this.getPointById(pointId);
+      const vUserLabel = vUser
+        ? `<b>${this.escapeTelegramHtml(vUser.username)}</b>${vUser.municipality ? ` (${this.escapeTelegramHtml(vUser.municipality)})` : ''}`
+        : this.escapeTelegramHtml(userId);
+      const vPointName = vPoint ? vPoint.name : pointId;
+      const totalApproved = this.getApprovedPoints().length;
+      const userVisitsCount = this.getUserVisits(userId).length;
+
+      if (totalApproved > 0 && userVisitsCount >= totalApproved) {
+        this.notifyTelegramEvent(
+          'routeCompleted',
+          `🏆 <b>RUTA COMPLETADA! NOU MEMBRE AL PASSEIG DE LA FAMA!</b> 🌟\n\n` +
+          `🎅 ${vUserLabel} ha completat tots els pessebres!\n` +
+          `🎄 Últim pessebre: <b>${this.escapeTelegramHtml(vPointName)}</b>\n` +
+          `📊 Progrés: <b>${userVisitsCount} / ${totalApproved}</b>`
+        );
+      } else {
+        this.notifyTelegramEvent(
+          'visits',
+          `✅ <b>NOVA VISITA</b>\n\n` +
+          `🎅 ${vUserLabel}\n` +
+          `🎄 Pessebre: <b>${this.escapeTelegramHtml(vPointName)}</b>\n` +
+          `📊 Progrés: <b>${userVisitsCount} / ${totalApproved}</b>`
+        );
       }
 
       window.dispatchEvent(new CustomEvent('db:changed'));

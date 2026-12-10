@@ -1005,6 +1005,181 @@ body.pessebre-registration-closed .btn-floating-wikiloc {
   color: #6b3408;
 }
 
+/* PANELL DE CONFIGURACIÓ DE TELEGRAM (NOMÉS ADMIN) */
+.tg-config-box {
+  background: #fdfaf3;
+  border: 1.5px solid #dec99f;
+  border-radius: 14px;
+  padding: 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.tg-master-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding-bottom: 12px;
+  border-bottom: 1px solid #eadcc2;
+}
+
+.tg-master-title {
+  font-weight: 800;
+  font-size: 0.96rem;
+  color: #522415;
+}
+
+.tg-master-sub {
+  font-size: 0.78rem;
+  color: #6e5846;
+  margin-top: 2px;
+}
+
+.tg-switch {
+  position: relative;
+  display: inline-block;
+  width: 48px;
+  height: 26px;
+  flex-shrink: 0;
+}
+
+.tg-switch input {
+  opacity: 0;
+  width: 0;
+  height: 0;
+}
+
+.tg-switch-slider {
+  position: absolute;
+  inset: 0;
+  cursor: pointer;
+  background: #ccc2b2;
+  border-radius: 26px;
+  transition: background 0.2s ease;
+}
+
+.tg-switch-slider::before {
+  content: '';
+  position: absolute;
+  width: 20px;
+  height: 20px;
+  left: 3px;
+  top: 3px;
+  background: #ffffff;
+  border-radius: 50%;
+  box-shadow: 0 1px 4px rgba(0, 0, 0, 0.25);
+  transition: transform 0.2s ease;
+}
+
+.tg-switch input:checked + .tg-switch-slider {
+  background: #1f6b47;
+}
+
+.tg-switch input:checked + .tg-switch-slider::before {
+  transform: translateX(22px);
+}
+
+.tg-creds-grid {
+  display: grid;
+  grid-template-columns: 1.35fr 1fr;
+  gap: 10px;
+}
+
+@media (max-width: 560px) {
+  .tg-creds-grid {
+    grid-template-columns: 1fr;
+  }
+}
+
+.tg-hint {
+  font-size: 0.76rem;
+  color: #6e5846;
+  background: #f6efe1;
+  border-radius: 8px;
+  padding: 8px 10px;
+  line-height: 1.4;
+  word-break: break-word;
+}
+
+.tg-hint code {
+  background: #eadcc2;
+  padding: 1px 4px;
+  border-radius: 4px;
+  font-size: 0.74rem;
+}
+
+.tg-events-title {
+  font-weight: 800;
+  font-size: 0.84rem;
+  color: #522415;
+  text-transform: uppercase;
+  letter-spacing: 0.03em;
+}
+
+.tg-events-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.tg-event-item {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  padding: 9px 11px;
+  background: #ffffff;
+  border: 1px solid #e7dac2;
+  border-radius: 10px;
+  font-size: 0.83rem;
+  color: #3a271c;
+  cursor: pointer;
+  transition: border-color 0.15s ease, background 0.15s ease;
+}
+
+.tg-event-item:hover {
+  border-color: #c59b43;
+  background: #fffdf8;
+}
+
+.tg-event-item input[type="checkbox"] {
+  width: 17px;
+  height: 17px;
+  margin-top: 1px;
+  accent-color: #1f6b47;
+  cursor: pointer;
+  flex-shrink: 0;
+}
+
+.tg-actions-row {
+  display: flex;
+  justify-content: flex-end;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 10px;
+  padding-top: 4px;
+}
+
+.tg-status-msg {
+  font-size: 0.82rem;
+  font-weight: 700;
+  padding: 9px 12px;
+  border-radius: 9px;
+}
+
+.tg-status-msg.is-ok {
+  background: #edf8f2;
+  color: #165a3c;
+  border: 1px solid #86c7a6;
+}
+
+.tg-status-msg.is-err {
+  background: #fff0ee;
+  color: #8b1a1a;
+  border: 1px solid #e0a09a;
+}
+
 .form-actions {
   display: flex;
   justify-content: flex-end;

@@ -1701,41 +1701,135 @@ document.addEventListener('DOMContentLoaded', () => {
   const adminTabPending = document.getElementById('admin-tab-pending');
   const adminTabApproved = document.getElementById('admin-tab-approved');
   const adminTabUsers = document.getElementById('admin-tab-users');
+  const adminTabTelegram = document.getElementById('admin-tab-telegram');
   const adminViewPending = document.getElementById('admin-view-pending');
   const adminViewApproved = document.getElementById('admin-view-approved');
   const adminViewUsers = document.getElementById('admin-view-users');
+  const adminViewTelegram = document.getElementById('admin-view-telegram');
+
+  function activateAdminTab(tabName) {
+    const map = [
+      ['pending', adminTabPending, adminViewPending],
+      ['approved', adminTabApproved, adminViewApproved],
+      ['users', adminTabUsers, adminViewUsers],
+      ['telegram', adminTabTelegram, adminViewTelegram]
+    ];
+    map.forEach(([key, tabEl, viewEl]) => {
+      if (tabEl) tabEl.classList.toggle('active', key === tabName);
+      if (viewEl) viewEl.style.display = key === tabName ? 'block' : 'none';
+    });
+    if (tabName === 'telegram') {
+      syncTelegramSettingsUI();
+    }
+  }
+
+  function syncTelegramSettingsUI() {
+    if (!window.db || !window.db.getTelegramConfig) return;
+    const cfg = window.db.getTelegramConfig();
+    const elEnabled = document.getElementById('tg-enabled');
+    const elToken = document.getElementById('tg-bot-token');
+    const elChat = document.getElementById('tg-chat-id');
+    const elNewP = document.getElementById('tg-evt-new-pessebre');
+    const elEditP = document.getElementById('tg-evt-edit-pessebre');
+    const elNewU = document.getElementById('tg-evt-new-user');
+    const elVisits = document.getElementById('tg-evt-visits');
+    const elRatings = document.getElementById('tg-evt-ratings');
+    const elCompleted = document.getElementById('tg-evt-completed');
+
+    if (elEnabled) elEnabled.checked = Boolean(cfg.enabled);
+    if (elToken) elToken.value = cfg.botToken || '';
+    if (elChat) elChat.value = cfg.chatId || '';
+    if (elNewP) elNewP.checked = cfg.events.newPessebre !== false;
+    if (elEditP) elEditP.checked = cfg.events.editPessebre !== false;
+    if (elNewU) elNewU.checked = cfg.events.newUser !== false;
+    if (elVisits) elVisits.checked = cfg.events.visits !== false;
+    if (elRatings) elRatings.checked = cfg.events.ratings !== false;
+    if (elCompleted) elCompleted.checked = cfg.events.routeCompleted !== false;
+  }
+
+  function readTelegramFormConfig() {
+    return {
+      enabled: Boolean(document.getElementById('tg-enabled')?.checked),
+      botToken: (document.getElementById('tg-bot-token')?.value || '').trim(),
+      chatId: (document.getElementById('tg-chat-id')?.value || '').trim(),
+      events: {
+        newPessebre: Boolean(document.getElementById('tg-evt-new-pessebre')?.checked),
+        editPessebre: Boolean(document.getElementById('tg-evt-edit-pessebre')?.checked),
+        newUser: Boolean(document.getElementById('tg-evt-new-user')?.checked),
+        visits: Boolean(document.getElementById('tg-evt-visits')?.checked),
+        ratings: Boolean(document.getElementById('tg-evt-ratings')?.checked),
+        routeCompleted: Boolean(document.getElementById('tg-evt-completed')?.checked)
+      }
+    };
+  }
+
+  function showTgStatus(text, isOk) {
+    const el = document.getElementById('tg-status-msg');
+    if (!el) return;
+    el.style.display = 'block';
+    el.classList.remove('is-ok', 'is-err');
+    el.classList.add(isOk ? 'is-ok' : 'is-err');
+    el.textContent = text;
+  }
 
   btnOpenAdmin.addEventListener('click', () => {
     renderAdminPanel();
+    syncTelegramSettingsUI();
     showModal('modal-admin');
   });
 
-  adminTabPending.addEventListener('click', () => {
-    adminTabPending.classList.add('active');
-    adminTabApproved.classList.remove('active');
-    if (adminTabUsers) adminTabUsers.classList.remove('active');
-    adminViewPending.style.display = 'block';
-    adminViewApproved.style.display = 'none';
-    if (adminViewUsers) adminViewUsers.style.display = 'none';
-  });
+  adminTabPending.addEventListener('click', () => activateAdminTab('pending'));
+  adminTabApproved.addEventListener('click', () => activateAdminTab('approved'));
+  if (adminTabUsers) adminTabUsers.addEventListener('click', () => activateAdminTab('users'));
+  if (adminTabTelegram) adminTabTelegram.addEventListener('click', () => activateAdminTab('telegram'));
 
-  adminTabApproved.addEventListener('click', () => {
-    adminTabApproved.classList.add('active');
-    adminTabPending.classList.remove('active');
-    if (adminTabUsers) adminTabUsers.classList.remove('active');
-    adminViewApproved.style.display = 'block';
-    adminViewPending.style.display = 'none';
-    if (adminViewUsers) adminViewUsers.style.display = 'none';
-  });
+  const btnTgSave = document.getElementById('btn-tg-save');
+  if (btnTgSave) {
+    btnTgSave.addEventListener('click', async () => {
+      const cfg = readTelegramFormConfig();
+      if (cfg.enabled && (!cfg.botToken || !cfg.chatId)) {
+        showTgStatus('⚠️ Cal introduir el Bot Token i el Chat ID per activar els avisos.', false);
+        return;
+      }
+      btnTgSave.disabled = true;
+      try {
+        await window.db.saveTelegramConfig(cfg);
+        showTgStatus(
+          cfg.enabled
+            ? '✅ Configuració desada i sincronitzada! Els avisos de Telegram estan actius.'
+            : '💾 Configuració desada (avisos de Telegram pausats).',
+          true
+        );
+        showToast('✈️ Configuració de Telegram desada!');
+      } finally {
+        btnTgSave.disabled = false;
+      }
+    });
+  }
 
-  if (adminTabUsers) {
-    adminTabUsers.addEventListener('click', () => {
-      adminTabUsers.classList.add('active');
-      adminTabPending.classList.remove('active');
-      adminTabApproved.classList.remove('active');
-      if (adminViewUsers) adminViewUsers.style.display = 'block';
-      adminViewPending.style.display = 'none';
-      adminViewApproved.style.display = 'none';
+  const btnTgTest = document.getElementById('btn-tg-test');
+  if (btnTgTest) {
+    btnTgTest.addEventListener('click', async () => {
+      const cfg = readTelegramFormConfig();
+      if (!cfg.botToken || !cfg.chatId) {
+        showTgStatus('⚠️ Introdueix primer el Bot Token i el Chat ID.', false);
+        return;
+      }
+      btnTgTest.disabled = true;
+      const prevTxt = btnTgTest.textContent;
+      btnTgTest.textContent = '📨 Enviant...';
+      try {
+        const res = await window.db.sendTelegramTest(cfg);
+        if (res.ok) {
+          showTgStatus('✅ Missatge de prova enviat! Mira el teu Telegram.', true);
+          showToast('📨 Missatge de prova enviat a Telegram!');
+        } else {
+          showTgStatus(`❌ Error enviant a Telegram: ${res.error}`, false);
+        }
+      } finally {
+        btnTgTest.disabled = false;
+        btnTgTest.textContent = prevTxt;
+      }
     });
   }
 
