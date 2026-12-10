@@ -888,16 +888,30 @@ body.pessebre-registration-closed .btn-floating-wikiloc {
 }
 
 .location-tools-row {
-  display: flex;
-  flex-wrap: wrap;
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
   gap: 8px;
 }
 
+.location-tools-row.two-cols {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+
 .location-tools-row .btn-pick-location {
-  flex: 1 1 auto;
+  width: 100%;
   text-align: center;
-  padding: 9px 11px;
-  font-size: 0.8rem;
+  padding: 9px 8px;
+  font-size: 0.78rem;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+}
+
+@media (max-width: 440px) {
+  .location-tools-row {
+    grid-template-columns: 1fr;
+  }
 }
 
 .btn-pick-location {
@@ -1019,6 +1033,8 @@ body.pessebre-registration-closed .btn-floating-wikiloc {
 }
 
 .btn-secondary {
+  width: auto;
+  height: auto;
   background: #ede5d8;
   color: #4a3525;
   border: 1px solid #d4c5b2;
@@ -1026,12 +1042,15 @@ body.pessebre-registration-closed .btn-floating-wikiloc {
   border-radius: 10px;
   font-weight: 700;
   font-size: 0.9rem;
+  line-height: 1.2;
   cursor: pointer;
   transition: all 0.2s ease;
 }
 
 .btn-secondary:hover {
   background: #e2d6c5;
+  color: #2d140c;
+  transform: none;
 }
 
 /* --------------------------------------------------------------------------
