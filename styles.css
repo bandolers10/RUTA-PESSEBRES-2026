@@ -704,6 +704,41 @@ body.pessebre-registration-closed .btn-floating-wikiloc {
   gap: 6px;
 }
 
+.leaflet-container a.btn-popup-gmaps,
+.btn-popup-gmaps {
+  box-sizing: border-box;
+  width: 100%;
+  padding: 9px 12px;
+  margin-bottom: 10px;
+  border-radius: 10px;
+  background: linear-gradient(180deg, #ffffff 0%, #f5efe2 100%);
+  border: 1.5px solid #c59b43;
+  color: #522415;
+  font-weight: 800;
+  font-size: 0.84rem;
+  text-decoration: none;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  box-shadow: 0 2px 6px rgba(82, 36, 21, 0.1);
+  transition: all 0.2s ease;
+}
+
+.leaflet-container a.btn-popup-gmaps:hover,
+.btn-popup-gmaps:hover {
+  background: linear-gradient(180deg, #fdf6e4 0%, #efe0be 100%);
+  border-color: #9e7525;
+  color: #3a170c;
+  transform: translateY(-1px);
+  box-shadow: 0 4px 10px rgba(82, 36, 21, 0.18);
+}
+
+.btn-popup-gmaps-arrow {
+  font-size: 0.88em;
+  opacity: 0.8;
+}
+
 .btn-visit {
   box-sizing: border-box;
   width: 100%;
@@ -2401,6 +2436,12 @@ body.pessebre-registration-closed .btn-floating-wikiloc {
   .btn-visit {
     padding: 8px 12px;
     font-size: 0.84rem;
+  }
+
+  .leaflet-container a.btn-popup-gmaps,
+  .btn-popup-gmaps {
+    padding: 8px 10px;
+    font-size: 0.82rem;
   }
 
   /* Modals a mòbil */

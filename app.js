@@ -353,6 +353,20 @@ document.addEventListener('DOMContentLoaded', () => {
         `;
       }
 
+      const hasCoords = Number.isFinite(Number(point.latitude)) && Number.isFinite(Number(point.longitude));
+      const gmapsNavUrl = hasCoords
+        ? `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(point.latitude)},${encodeURIComponent(point.longitude)}`
+        : '';
+      const gmapsButtonHtml = hasCoords
+        ? `
+          <a href="${gmapsNavUrl}" target="_blank" rel="noopener noreferrer" class="btn-popup-gmaps" title="Obrir ubicació a Google Maps">
+            <span>📍</span>
+            <span>Obrir a Google Maps</span>
+            <span class="btn-popup-gmaps-arrow" aria-hidden="true">↗</span>
+          </a>
+        `
+        : '';
+
       const popupContent = `
         <div class="pessebre-popup">
           <div class="pessebre-popup-header">
@@ -364,6 +378,7 @@ document.addEventListener('DOMContentLoaded', () => {
           <div class="pessebre-popup-stats">
             👥 <span><strong>${visitCount}</strong> persones hi han anat</span>
           </div>
+          ${gmapsButtonHtml}
           ${ratingSectionHtml}
           ${actionButtonsHtml}
           ${isAdminUser ? `
