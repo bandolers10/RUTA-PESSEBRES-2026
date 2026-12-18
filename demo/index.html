@@ -19,7 +19,7 @@
   <link href="https://fonts.googleapis.com/css2?family=Alex+Brush&family=Cinzel:wght@600;700;800;900&family=Cormorant+Garamond:ital,wght@0,600;0,700;1,400;1,600&family=Montserrat:wght@400;500;600;700;800&family=Playfair+Display:ital,wght@0,600;0,700;0,900;1,400;1,700&display=swap" rel="stylesheet">
 
   <!-- Custom CSS -->
-  <link rel="stylesheet" href="styles.css?v=20261218a">
+  <link rel="stylesheet" href="styles.css?v=20261218b">
 </head>
 <body>
 
@@ -373,7 +373,7 @@
             <div class="admin-gpx-info">
               <div class="admin-gpx-title">🧭 Exportar punts dels pessebres (GPX 1.1)</div>
               <div class="admin-gpx-sub" id="admin-gpx-summary">
-                Descarrega un fitxer GPX compatible amb Garmin, Wikiloc, OsmAnd, OruxMaps i Google Earth.
+                Compatible amb Strava, Wikiloc, Garmin, OsmAnd, OruxMaps i Google Earth.
               </div>
             </div>
             <button type="button" class="btn-admin-gpx-download" id="btn-admin-export-gpx">
@@ -389,13 +389,21 @@
                 <option value="all">Tots els pessebres</option>
               </select>
             </label>
+            <label class="admin-gpx-select-wrap" for="admin-gpx-format">
+              <span>Format:</span>
+              <select id="admin-gpx-format" class="admin-gpx-select">
+                <option value="universal">Universal: Punts + Track (Strava, Wikiloc, Garmin)</option>
+                <option value="strava">Strava pur (només Track &lt;trk&gt;)</option>
+                <option value="waypoints">Només punts / Waypoints (&lt;wpt&gt;)</option>
+              </select>
+            </label>
             <label class="admin-gpx-check">
               <input type="checkbox" id="admin-gpx-numbered" checked>
               <span>Numerar punts (#1, #2...)</span>
             </label>
-            <label class="admin-gpx-check" title="Afegeix una ruta ordenada connectant els punts a més dels waypoints">
-              <input type="checkbox" id="admin-gpx-include-route">
-              <span>Incloure línia de ruta (&lt;rte&gt;)</span>
+            <label class="admin-gpx-check" title="Ordena els punts del track del més proper al següent perquè el recorregut no faci ziga-zagues">
+              <input type="checkbox" id="admin-gpx-optimize-order" checked>
+              <span>Ordenar track per proximitat</span>
             </label>
           </div>
         </div>
@@ -573,6 +581,6 @@
   <!-- Configuració i Base de Dades -->
   <script src="config.js"></script>
   <script src="db.js?v=20261210c"></script>
-  <script src="app.js?v=20261218a"></script>
+  <script src="app.js?v=20261218b"></script>
 </body>
 </html>

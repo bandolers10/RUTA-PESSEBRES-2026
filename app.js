@@ -1924,7 +1924,72 @@ document.addEventListener('DOMContentLoaded', () => {
   function toValidIsoTime(dateLike) {
     if (!dateLike) return '';
     const d = new Date(dateLike);
-    return Number.isNaN(d.getTime()) ? '' : d.toISOString();
+    return Number.isNaN(d.getTime()) ? '' : d.toISOString().replace(/\.\d{3}Z$/, 'Z');
+  }
+
+  function haversineMeters(lat1, lon1, lat2, lon2) {
+    const R = 6371000;
+    const toRad = deg => (deg * Math.PI) / 180;
+    const dLat = toRad(lat2 - lat1);
+    const dLon = toRad(lon2 - lon1);
+    const a =
+      Math.sin(dLat / 2) * Math.sin(dLat / 2) +
+      Math.cos(toRad(lat1)) * Math.cos(toRad(lat2)) *
+      Math.sin(dLon / 2) * Math.sin(dLon / 2);
+    return 2 * R * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
+  }
+
+  function orderItemsByNearestNeighbor(items) {
+    if (items.length <= 2) return items.slice();
+    const remaining = items.slice(1);
+    const ordered = [items[0]];
+    while (remaining.length > 0) {
+      const last = ordered[ordered.length - 1];
+      let bestIdx = 0;
+      let bestDist = Infinity;
+      for (let i = 0; i < remaining.length; i++) {
+        const d = haversineMeters(last.lat, last.lng, remaining[i].lat, remaining[i].lng);
+        if (d < bestDist) {
+          bestDist = d;
+          bestIdx = i;
+        }
+      }
+      ordered.push(remaining.splice(bestIdx, 1)[0]);
+    }
+    return ordered;
+  }
+
+  function buildTrackPointsWithTimestamps(items, optimizeOrder = true) {
+    const baseOrdered = optimizeOrder ? orderItemsByNearestNeighbor(items) : items.slice();
+    const rawPts = baseOrdered.map(it => ({ lat: it.lat, lng: it.lng }));
+
+    // Strava rebutja tracks amb 1 sol punt (distància 0): afegim un segon punt a ~11 m
+    if (rawPts.length === 1) {
+      rawPts.push({ lat: rawPts[0].lat + 0.0001, lng: rawPts[0].lng });
+    }
+
+    // Calculem increments de temps realistes (~4,5 km/h = 1,25 m/s, mínim 15 s entre punts)
+    const stepSeconds = [0];
+    let totalSeconds = 0;
+    for (let i = 1; i < rawPts.length; i++) {
+      const dist = haversineMeters(rawPts[i - 1].lat, rawPts[i - 1].lng, rawPts[i].lat, rawPts[i].lng);
+      const dt = Math.max(15, Math.round(dist / 1.25));
+      totalSeconds += dt;
+      stepSeconds.push(totalSeconds);
+    }
+
+    // Col·loquem tots els <time> estrictament en el passat (acaba 5 minuts abans d'ara)
+    // perquè Strava mai rebutgi el fitxer per dates futures
+    const endMs = Date.now() - 5 * 60 * 1000;
+    const startMs = endMs - totalSeconds * 1000;
+    const defaultEle = '615.0'; // Altitud mitjana de Sant Feliu Sasserra (m)
+
+    return rawPts.map((p, idx) => ({
+      latStr: p.lat.toFixed(6),
+      lonStr: p.lng.toFixed(6),
+      ele: defaultEle,
+      timeIso: new Date(startMs + stepSeconds[idx] * 1000).toISOString().replace(/\.\d{3}Z$/, 'Z')
+    }));
   }
 
   function getAdminGpxItems(scope = 'approved') {
@@ -1971,8 +2036,16 @@ document.addEventListener('DOMContentLoaded', () => {
     };
   }
 
-  function buildPessebresGpxXml({ items, scope = 'approved', numbered = true, includeRoute = false }) {
-    const nowIso = new Date().toISOString();
+  function buildPessebresGpxXml({ items, scope = 'approved', format = 'universal', numbered = true, optimizeOrder = true }) {
+    const includeWaypoints = format === 'universal' || format === 'waypoints';
+    const includeTrack = format === 'universal' || format === 'strava';
+    const isPureStrava = format === 'strava';
+
+    const trackPts = includeTrack ? buildTrackPointsWithTimestamps(items, optimizeOrder) : [];
+    const metaTimeIso = trackPts.length > 0
+      ? trackPts[0].timeIso
+      : new Date().toISOString().replace(/\.\d{3}Z$/, 'Z');
+
     const scopeMeta = {
       approved: {
         titleSuffix: 'Pessebres Aprovats',
@@ -2013,7 +2086,7 @@ document.addEventListener('DOMContentLoaded', () => {
       REJECTED: 'Flag, Gray'
     };
 
-    const prepared = items.map(({ pt, mapNumber, lat, lng }) => {
+    const prepared = includeWaypoints ? items.map(({ pt, mapNumber, lat, lng }) => {
       const latStr = lat.toFixed(6);
       const lonStr = lng.toFixed(6);
       const statusLabel = statusLabelMap[pt.status] || pt.status || 'Desconegut';
@@ -2075,57 +2148,71 @@ document.addEventListener('DOMContentLoaded', () => {
         sym,
         typeLabel
       };
-    });
+    }) : [];
 
     const lines = [
       '<?xml version="1.0" encoding="UTF-8"?>',
-      '<gpx version="1.1" creator="Ruta dels Pessebres 2026 - Sant Feliu Sasserra" xmlns="http://www.topografix.com/GPX/1/1" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:schemaLocation="http://www.topografix.com/GPX/1/1 http://www.topografix.com/GPX/1/1/gpx.xsd">',
-      '  <metadata>',
-      `    <name>${escapeXML(`Ruta dels Pessebres 2026 - ${scopeMeta.titleSuffix}`)}</name>`,
-      `    <desc>${escapeXML(`Exportació GPX amb ${prepared.length} ${scopeMeta.descLabel} a Sant Feliu Sasserra.`)}</desc>`,
-      '    <author>',
-      '      <name>Organització Ruta dels Pessebres 2026</name>',
-      '    </author>',
-      '    <link href="https://eloibertranscb.github.io/RUTA-PESSEBRES-2026/">',
-      '      <text>Ruta dels Pessebres 2026</text>',
-      '    </link>',
-      `    <time>${escapeXML(nowIso)}</time>`,
-      '    <keywords>pessebres, Sant Feliu Sasserra, ruta, Nadal 2026, waypoints</keywords>',
-      `    <bounds minlat="${minLat.toFixed(6)}" minlon="${minLon.toFixed(6)}" maxlat="${maxLat.toFixed(6)}" maxlon="${maxLon.toFixed(6)}"/>`,
-      '  </metadata>'
+      '<gpx creator="Ruta dels Pessebres 2026" version="1.1" xmlns="http://www.topografix.com/GPX/1/1" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:schemaLocation="http://www.topografix.com/GPX/1/1 http://www.topografix.com/GPX/1/1/gpx.xsd">'
     ];
 
-    prepared.forEach(w => {
-      lines.push(`  <wpt lat="${w.latStr}" lon="${w.lonStr}">`);
-      if (w.timeIso) {
-        lines.push(`    <time>${escapeXML(w.timeIso)}</time>`);
-      }
-      lines.push(`    <name>${escapeXML(w.name)}</name>`);
-      lines.push(`    <cmt>${escapeXML(w.cmt)}</cmt>`);
-      lines.push(`    <desc>${escapeXML(w.desc)}</desc>`);
-      lines.push('    <src>Ruta dels Pessebres 2026</src>');
-      lines.push(`    <link href="${escapeXML(w.gmapsUrl)}">`);
-      lines.push('      <text>Veure a Google Maps</text>');
-      lines.push('    </link>');
-      lines.push(`    <sym>${escapeXML(w.sym)}</sym>`);
-      lines.push(`    <type>${escapeXML(w.typeLabel)}</type>`);
-      lines.push('  </wpt>');
-    });
+    if (isPureStrava) {
+      lines.push(
+        '  <metadata>',
+        `    <name>${escapeXML(`Ruta dels Pessebres 2026 - ${scopeMeta.titleSuffix}`)}</name>`,
+        `    <time>${escapeXML(metaTimeIso)}</time>`,
+        '  </metadata>'
+      );
+    } else {
+      lines.push(
+        '  <metadata>',
+        `    <name>${escapeXML(`Ruta dels Pessebres 2026 - ${scopeMeta.titleSuffix}`)}</name>`,
+        `    <desc>${escapeXML(`Exportació GPX amb ${items.length} ${scopeMeta.descLabel} a Sant Feliu Sasserra.`)}</desc>`,
+        '    <author>',
+        '      <name>Organització Ruta dels Pessebres 2026</name>',
+        '    </author>',
+        '    <link href="https://eloibertranscb.github.io/RUTA-PESSEBRES-2026/">',
+        '      <text>Ruta dels Pessebres 2026</text>',
+        '    </link>',
+        `    <time>${escapeXML(metaTimeIso)}</time>`,
+        '    <keywords>pessebres, Sant Feliu Sasserra, ruta, Nadal 2026, waypoints</keywords>',
+        `    <bounds minlat="${minLat.toFixed(6)}" minlon="${minLon.toFixed(6)}" maxlat="${maxLat.toFixed(6)}" maxlon="${maxLon.toFixed(6)}"/>`,
+        '  </metadata>'
+      );
+    }
 
-    if (includeRoute && prepared.length > 0) {
-      lines.push('  <rte>');
-      lines.push(`    <name>${escapeXML(`Ruta dels Pessebres 2026 (${scopeMeta.titleSuffix})`)}</name>`);
-      lines.push(`    <desc>${escapeXML(`Ordre dels ${prepared.length} pessebres exportats.`)}</desc>`);
+    if (includeWaypoints) {
       prepared.forEach(w => {
-        lines.push(`    <rtept lat="${w.latStr}" lon="${w.lonStr}">`);
-        lines.push(`      <name>${escapeXML(w.name)}</name>`);
-        lines.push(`      <cmt>${escapeXML(w.cmt)}</cmt>`);
-        lines.push(`      <desc>${escapeXML(w.desc)}</desc>`);
-        lines.push(`      <sym>${escapeXML(w.sym)}</sym>`);
-        lines.push(`      <type>${escapeXML(w.typeLabel)}</type>`);
-        lines.push('    </rtept>');
+        lines.push(`  <wpt lat="${w.latStr}" lon="${w.lonStr}">`);
+        lines.push('    <ele>615.0</ele>');
+        if (w.timeIso) {
+          lines.push(`    <time>${escapeXML(w.timeIso)}</time>`);
+        }
+        lines.push(`    <name>${escapeXML(w.name)}</name>`);
+        lines.push(`    <cmt>${escapeXML(w.cmt)}</cmt>`);
+        lines.push(`    <desc>${escapeXML(w.desc)}</desc>`);
+        lines.push('    <src>Ruta dels Pessebres 2026</src>');
+        lines.push(`    <link href="${escapeXML(w.gmapsUrl)}">`);
+        lines.push('      <text>Veure a Google Maps</text>');
+        lines.push('    </link>');
+        lines.push(`    <sym>${escapeXML(w.sym)}</sym>`);
+        lines.push(`    <type>${escapeXML(w.typeLabel)}</type>`);
+        lines.push('  </wpt>');
       });
-      lines.push('  </rte>');
+    }
+
+    if (includeTrack && trackPts.length > 0) {
+      lines.push('  <trk>');
+      lines.push(`    <name>${escapeXML(`Ruta dels Pessebres 2026 - ${scopeMeta.titleSuffix}`)}</name>`);
+      lines.push('    <type>hiking</type>');
+      lines.push('    <trkseg>');
+      trackPts.forEach(tp => {
+        lines.push(`      <trkpt lat="${tp.latStr}" lon="${tp.lonStr}">`);
+        lines.push(`        <ele>${tp.ele}</ele>`);
+        lines.push(`        <time>${tp.timeIso}</time>`);
+        lines.push('      </trkpt>');
+      });
+      lines.push('    </trkseg>');
+      lines.push('  </trk>');
     }
 
     lines.push('</gpx>');
@@ -2134,13 +2221,24 @@ document.addEventListener('DOMContentLoaded', () => {
 
   function syncAdminGpxExportUI() {
     const scopeEl = document.getElementById('admin-gpx-scope');
+    const formatEl = document.getElementById('admin-gpx-format');
+    const numberedEl = document.getElementById('admin-gpx-numbered');
+    const optimizeEl = document.getElementById('admin-gpx-optimize-order');
     const summaryEl = document.getElementById('admin-gpx-summary');
     const btnEl = document.getElementById('btn-admin-export-gpx');
     const labelEl = document.getElementById('btn-admin-export-gpx-label');
     if (!btnEl) return;
 
     const scope = scopeEl ? scopeEl.value : 'approved';
+    const format = formatEl ? formatEl.value : 'universal';
     const { items, counts } = getAdminGpxItems(scope);
+
+    if (numberedEl) {
+      numberedEl.disabled = format === 'strava';
+    }
+    if (optimizeEl) {
+      optimizeEl.disabled = format === 'waypoints';
+    }
 
     if (labelEl) {
       labelEl.textContent = `Descarregar GPX (${items.length})`;
@@ -2151,7 +2249,12 @@ document.addEventListener('DOMContentLoaded', () => {
       const parts = [`${counts.approved} aprovats`];
       if (counts.pending > 0) parts.push(`${counts.pending} pendents`);
       if (counts.rejected > 0) parts.push(`${counts.rejected} rebutjats`);
-      summaryEl.textContent = `${parts.join(' · ')} · Compatible amb Garmin, Wikiloc, OsmAnd, OruxMaps i Google Earth.`;
+      const compatHint = format === 'strava'
+        ? 'Track pur amb <trk>/<trkpt> + elevació i temps (ideal per Strava Routes i Activitats).'
+        : (format === 'waypoints'
+          ? 'Només waypoints <wpt> sense línia (Garmin, Wikiloc, OsmAnd, OruxMaps, GPX Studio).'
+          : 'Inclou waypoints <wpt> + track <trk> (Strava, Wikiloc, Garmin, OsmAnd, OruxMaps).');
+      summaryEl.textContent = `${parts.join(' · ')} · ${compatHint}`;
     }
   }
 
@@ -2162,12 +2265,14 @@ document.addEventListener('DOMContentLoaded', () => {
     }
 
     const scopeEl = document.getElementById('admin-gpx-scope');
+    const formatEl = document.getElementById('admin-gpx-format');
     const numberedEl = document.getElementById('admin-gpx-numbered');
-    const routeEl = document.getElementById('admin-gpx-include-route');
+    const optimizeEl = document.getElementById('admin-gpx-optimize-order');
 
     const scope = customOptions.scope || (scopeEl ? scopeEl.value : 'approved');
+    const format = customOptions.format || (formatEl ? formatEl.value : 'universal');
     const numbered = customOptions.numbered !== undefined ? Boolean(customOptions.numbered) : Boolean(!numberedEl || numberedEl.checked);
-    const includeRoute = customOptions.includeRoute !== undefined ? Boolean(customOptions.includeRoute) : Boolean(routeEl && routeEl.checked);
+    const optimizeOrder = customOptions.optimizeOrder !== undefined ? Boolean(customOptions.optimizeOrder) : Boolean(!optimizeEl || optimizeEl.checked);
 
     const { items, skippedCount } = getAdminGpxItems(scope);
     if (items.length === 0) {
@@ -2175,13 +2280,16 @@ document.addEventListener('DOMContentLoaded', () => {
       return;
     }
 
-    const gpxXml = buildPessebresGpxXml({ items, scope, numbered, includeRoute });
+    const gpxXml = buildPessebresGpxXml({ items, scope, format, numbered, optimizeOrder });
     const today = new Date();
     const dateFile = `${today.getFullYear()}-${String(today.getMonth() + 1).padStart(2, '0')}-${String(today.getDate()).padStart(2, '0')}`;
     const scopeSlug = scope === 'approved_pending'
       ? '_Aprovats_i_Pendents'
       : (scope === 'all' ? '_Tots' : '');
-    const filename = `Ruta_Pessebres_2026_Punts${scopeSlug}_${dateFile}.gpx`;
+    const formatSlug = format === 'strava'
+      ? '_Strava'
+      : (format === 'waypoints' ? '_Waypoints' : '');
+    const filename = `Ruta_Pessebres_2026${scopeSlug}${formatSlug}_${dateFile}.gpx`;
 
     const blob = new Blob([gpxXml], { type: 'application/gpx+xml;charset=utf-8' });
     const url = URL.createObjectURL(blob);
@@ -2194,8 +2302,10 @@ document.addEventListener('DOMContentLoaded', () => {
     setTimeout(() => URL.revokeObjectURL(url), 1000);
 
     const skippedNote = skippedCount > 0 ? ` (${skippedCount} omesos sense coordenades vàlides)` : '';
-    const routeNote = includeRoute ? ' + ruta' : '';
-    showToast(`🧭 GPX descarregat amb ${items.length} ${items.length === 1 ? 'pessebre' : 'pessebres'}${routeNote}!${skippedNote}`);
+    const formatNote = format === 'strava'
+      ? ' (format Strava)'
+      : (format === 'waypoints' ? ' (waypoints)' : ' (punts + track)');
+    showToast(`🧭 GPX descarregat amb ${items.length} ${items.length === 1 ? 'pessebre' : 'pessebres'}${formatNote}!${skippedNote}`);
   };
 
   const btnAdminExportGpx = document.getElementById('btn-admin-export-gpx');
@@ -2208,6 +2318,13 @@ document.addEventListener('DOMContentLoaded', () => {
   const adminGpxScopeSelect = document.getElementById('admin-gpx-scope');
   if (adminGpxScopeSelect) {
     adminGpxScopeSelect.addEventListener('change', () => {
+      syncAdminGpxExportUI();
+    });
+  }
+
+  const adminGpxFormatSelect = document.getElementById('admin-gpx-format');
+  if (adminGpxFormatSelect) {
+    adminGpxFormatSelect.addEventListener('change', () => {
       syncAdminGpxExportUI();
     });
   }
