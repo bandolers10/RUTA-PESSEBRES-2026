@@ -1904,8 +1904,317 @@ document.addEventListener('DOMContentLoaded', () => {
     });
   }
 
+  // EXPORTACIÓ GPX 1.1 DELS PUNTS DE PESSEBRES (EXCLUSIU PER A L'ADMIN)
+  function isCurrentUserAdmin() {
+    const u = window.db.getCurrentUser();
+    return Boolean(u && (u.role === 'ADMIN' || (u.username && u.username.toLowerCase() === 'admin')));
+  }
+
+  function escapeXML(value) {
+    if (value === null || value === undefined) return '';
+    return String(value)
+      .replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F\u007F]/g, '')
+      .replace(/&/g, '&amp;')
+      .replace(/</g, '&lt;')
+      .replace(/>/g, '&gt;')
+      .replace(/"/g, '&quot;')
+      .replace(/'/g, '&apos;');
+  }
+
+  function toValidIsoTime(dateLike) {
+    if (!dateLike) return '';
+    const d = new Date(dateLike);
+    return Number.isNaN(d.getTime()) ? '' : d.toISOString();
+  }
+
+  function getAdminGpxItems(scope = 'approved') {
+    const approvedPoints = window.db.getApprovedPoints();
+    const pendingPoints = window.db
+      .getPendingPoints()
+      .slice()
+      .sort((a, b) => (a.created_at || '').localeCompare(b.created_at || ''));
+    const rejectedPoints = window.db
+      .getPoints()
+      .filter(p => p.status === 'REJECTED')
+      .sort((a, b) => (a.created_at || '').localeCompare(b.created_at || ''));
+
+    const rawList = [];
+    approvedPoints.forEach((pt, idx) => rawList.push({ pt, mapNumber: idx + 1 }));
+    if (scope === 'approved_pending' || scope === 'all') {
+      pendingPoints.forEach(pt => rawList.push({ pt, mapNumber: null }));
+    }
+    if (scope === 'all') {
+      rejectedPoints.forEach(pt => rawList.push({ pt, mapNumber: null }));
+    }
+
+    const validItems = [];
+    let skippedCount = 0;
+    rawList.forEach(item => {
+      const lat = Number(item.pt.latitude);
+      const lng = Number(item.pt.longitude);
+      if (isValidLatLng(lat, lng)) {
+        validItems.push({ ...item, lat, lng });
+      } else {
+        skippedCount++;
+      }
+    });
+
+    return {
+      items: validItems,
+      skippedCount,
+      counts: {
+        approved: approvedPoints.length,
+        pending: pendingPoints.length,
+        rejected: rejectedPoints.length,
+        total: approvedPoints.length + pendingPoints.length + rejectedPoints.length
+      }
+    };
+  }
+
+  function buildPessebresGpxXml({ items, scope = 'approved', numbered = true, includeRoute = false }) {
+    const nowIso = new Date().toISOString();
+    const scopeMeta = {
+      approved: {
+        titleSuffix: 'Pessebres Aprovats',
+        descLabel: 'pessebres aprovats de la ruta oficial'
+      },
+      approved_pending: {
+        titleSuffix: 'Aprovats i Pendents',
+        descLabel: 'pessebres aprovats i pendents de validació'
+      },
+      all: {
+        titleSuffix: 'Tots els Pessebres',
+        descLabel: 'tots els pessebres registrats (aprovats, pendents i rebutjats)'
+      }
+    }[scope] || {
+      titleSuffix: 'Pessebres Aprovats',
+      descLabel: 'pessebres de la ruta'
+    };
+
+    let minLat = Infinity, maxLat = -Infinity, minLon = Infinity, maxLon = -Infinity;
+    items.forEach(({ lat, lng }) => {
+      if (lat < minLat) minLat = lat;
+      if (lat > maxLat) maxLat = lat;
+      if (lng < minLon) minLon = lng;
+      if (lng > maxLon) maxLon = lng;
+    });
+
+    const maxApprovedNum = items.reduce((m, it) => (it.mapNumber && it.mapNumber > m ? it.mapNumber : m), 0);
+    const padWidth = maxApprovedNum >= 100 ? 3 : (maxApprovedNum >= 10 ? 2 : 1);
+
+    const statusLabelMap = {
+      APPROVED: 'Aprovat',
+      PENDING: 'Pendent',
+      REJECTED: 'Rebutjat'
+    };
+    const symbolMap = {
+      APPROVED: 'Flag, Red',
+      PENDING: 'Flag, Blue',
+      REJECTED: 'Flag, Gray'
+    };
+
+    const prepared = items.map(({ pt, mapNumber, lat, lng }) => {
+      const latStr = lat.toFixed(6);
+      const lonStr = lng.toFixed(6);
+      const statusLabel = statusLabelMap[pt.status] || pt.status || 'Desconegut';
+      const sym = symbolMap[pt.status] || 'Flag, Red';
+      const typeLabel = pt.status === 'APPROVED' ? 'Pessebre' : `Pessebre (${statusLabel})`;
+
+      let wptName = (pt.name || 'Pessebre sense nom').trim();
+      if (pt.status === 'APPROVED') {
+        if (numbered && mapNumber !== null) {
+          const numStr = String(mapNumber).padStart(padWidth, '0');
+          wptName = `${numStr}. ${wptName}`;
+        }
+      } else if (pt.status === 'PENDING') {
+        wptName = `[PENDENT] ${wptName}`;
+      } else if (pt.status === 'REJECTED') {
+        wptName = `[REBUTJAT] ${wptName}`;
+      }
+
+      const author = (pt.submitted_by || '').trim() || 'Organització';
+      const proposerInfo = window.db.getPointProposerInfo ? window.db.getPointProposerInfo(pt) : null;
+      const visitCount = window.db.getVisitCountForPoint ? window.db.getVisitCountForPoint(pt.id) : 0;
+      const ratingStats = window.db.getPointRatingStats ? window.db.getPointRatingStats(pt.id) : { count: 0, average: 0 };
+      const muni = (pt.municipality || 'Sant Feliu Sasserra').trim();
+
+      const cmtParts = [`Autor/s: ${author}`, `Estat: ${statusLabel}`, `Visites: ${visitCount}`];
+      if (ratingStats.count > 0) {
+        cmtParts.push(`Valoració: ${ratingStats.average}/5 (${ratingStats.count})`);
+      }
+      const cmt = cmtParts.join(' | ');
+
+      const descLines = [];
+      if (pt.description && pt.description.trim()) {
+        descLines.push(pt.description.trim());
+      }
+      if (mapNumber !== null) {
+        descLines.push(`Número al mapa: #${mapNumber}`);
+      }
+      descLines.push(`Autor/s: ${author}`);
+      if (proposerInfo && proposerInfo.username) {
+        const pMuni = proposerInfo.municipality ? ` (${proposerInfo.municipality})` : '';
+        descLines.push(`Compte proposador: @${proposerInfo.username}${pMuni}`);
+      }
+      descLines.push(`Municipi: ${muni}`);
+      descLines.push(`Estat: ${statusLabel}`);
+      descLines.push(`Visites registrades: ${visitCount}`);
+      if (ratingStats.count > 0) {
+        descLines.push(`Valoració mitjana: ${ratingStats.average}/5 (${ratingStats.count} ${ratingStats.count === 1 ? 'vot' : 'vots'})`);
+      }
+      descLines.push(`Coordenades: ${latStr}, ${lonStr}`);
+
+      return {
+        latStr,
+        lonStr,
+        timeIso: toValidIsoTime(pt.created_at),
+        name: wptName,
+        cmt,
+        desc: descLines.join('\n'),
+        gmapsUrl: `https://www.google.com/maps?q=${latStr},${lonStr}`,
+        sym,
+        typeLabel
+      };
+    });
+
+    const lines = [
+      '<?xml version="1.0" encoding="UTF-8"?>',
+      '<gpx version="1.1" creator="Ruta dels Pessebres 2026 - Sant Feliu Sasserra" xmlns="http://www.topografix.com/GPX/1/1" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:schemaLocation="http://www.topografix.com/GPX/1/1 http://www.topografix.com/GPX/1/1/gpx.xsd">',
+      '  <metadata>',
+      `    <name>${escapeXML(`Ruta dels Pessebres 2026 - ${scopeMeta.titleSuffix}`)}</name>`,
+      `    <desc>${escapeXML(`Exportació GPX amb ${prepared.length} ${scopeMeta.descLabel} a Sant Feliu Sasserra.`)}</desc>`,
+      '    <author>',
+      '      <name>Organització Ruta dels Pessebres 2026</name>',
+      '    </author>',
+      '    <link href="https://eloibertranscb.github.io/RUTA-PESSEBRES-2026/">',
+      '      <text>Ruta dels Pessebres 2026</text>',
+      '    </link>',
+      `    <time>${escapeXML(nowIso)}</time>`,
+      '    <keywords>pessebres, Sant Feliu Sasserra, ruta, Nadal 2026, waypoints</keywords>',
+      `    <bounds minlat="${minLat.toFixed(6)}" minlon="${minLon.toFixed(6)}" maxlat="${maxLat.toFixed(6)}" maxlon="${maxLon.toFixed(6)}"/>`,
+      '  </metadata>'
+    ];
+
+    prepared.forEach(w => {
+      lines.push(`  <wpt lat="${w.latStr}" lon="${w.lonStr}">`);
+      if (w.timeIso) {
+        lines.push(`    <time>${escapeXML(w.timeIso)}</time>`);
+      }
+      lines.push(`    <name>${escapeXML(w.name)}</name>`);
+      lines.push(`    <cmt>${escapeXML(w.cmt)}</cmt>`);
+      lines.push(`    <desc>${escapeXML(w.desc)}</desc>`);
+      lines.push('    <src>Ruta dels Pessebres 2026</src>');
+      lines.push(`    <link href="${escapeXML(w.gmapsUrl)}">`);
+      lines.push('      <text>Veure a Google Maps</text>');
+      lines.push('    </link>');
+      lines.push(`    <sym>${escapeXML(w.sym)}</sym>`);
+      lines.push(`    <type>${escapeXML(w.typeLabel)}</type>`);
+      lines.push('  </wpt>');
+    });
+
+    if (includeRoute && prepared.length > 0) {
+      lines.push('  <rte>');
+      lines.push(`    <name>${escapeXML(`Ruta dels Pessebres 2026 (${scopeMeta.titleSuffix})`)}</name>`);
+      lines.push(`    <desc>${escapeXML(`Ordre dels ${prepared.length} pessebres exportats.`)}</desc>`);
+      prepared.forEach(w => {
+        lines.push(`    <rtept lat="${w.latStr}" lon="${w.lonStr}">`);
+        lines.push(`      <name>${escapeXML(w.name)}</name>`);
+        lines.push(`      <cmt>${escapeXML(w.cmt)}</cmt>`);
+        lines.push(`      <desc>${escapeXML(w.desc)}</desc>`);
+        lines.push(`      <sym>${escapeXML(w.sym)}</sym>`);
+        lines.push(`      <type>${escapeXML(w.typeLabel)}</type>`);
+        lines.push('    </rtept>');
+      });
+      lines.push('  </rte>');
+    }
+
+    lines.push('</gpx>');
+    return lines.join('\n') + '\n';
+  }
+
+  function syncAdminGpxExportUI() {
+    const scopeEl = document.getElementById('admin-gpx-scope');
+    const summaryEl = document.getElementById('admin-gpx-summary');
+    const btnEl = document.getElementById('btn-admin-export-gpx');
+    const labelEl = document.getElementById('btn-admin-export-gpx-label');
+    if (!btnEl) return;
+
+    const scope = scopeEl ? scopeEl.value : 'approved';
+    const { items, counts } = getAdminGpxItems(scope);
+
+    if (labelEl) {
+      labelEl.textContent = `Descarregar GPX (${items.length})`;
+    }
+    btnEl.disabled = items.length === 0;
+
+    if (summaryEl) {
+      const parts = [`${counts.approved} aprovats`];
+      if (counts.pending > 0) parts.push(`${counts.pending} pendents`);
+      if (counts.rejected > 0) parts.push(`${counts.rejected} rebutjats`);
+      summaryEl.textContent = `${parts.join(' · ')} · Compatible amb Garmin, Wikiloc, OsmAnd, OruxMaps i Google Earth.`;
+    }
+  }
+
+  window.adminExportGPX = function(customOptions = {}) {
+    if (!isCurrentUserAdmin()) {
+      showToast('⚠️ Només l\'administrador pot descarregar el fitxer GPX.');
+      return;
+    }
+
+    const scopeEl = document.getElementById('admin-gpx-scope');
+    const numberedEl = document.getElementById('admin-gpx-numbered');
+    const routeEl = document.getElementById('admin-gpx-include-route');
+
+    const scope = customOptions.scope || (scopeEl ? scopeEl.value : 'approved');
+    const numbered = customOptions.numbered !== undefined ? Boolean(customOptions.numbered) : Boolean(!numberedEl || numberedEl.checked);
+    const includeRoute = customOptions.includeRoute !== undefined ? Boolean(customOptions.includeRoute) : Boolean(routeEl && routeEl.checked);
+
+    const { items, skippedCount } = getAdminGpxItems(scope);
+    if (items.length === 0) {
+      showToast('⚠️ No hi ha cap pessebre amb coordenades vàlides per exportar en aquesta selecció.');
+      return;
+    }
+
+    const gpxXml = buildPessebresGpxXml({ items, scope, numbered, includeRoute });
+    const today = new Date();
+    const dateFile = `${today.getFullYear()}-${String(today.getMonth() + 1).padStart(2, '0')}-${String(today.getDate()).padStart(2, '0')}`;
+    const scopeSlug = scope === 'approved_pending'
+      ? '_Aprovats_i_Pendents'
+      : (scope === 'all' ? '_Tots' : '');
+    const filename = `Ruta_Pessebres_2026_Punts${scopeSlug}_${dateFile}.gpx`;
+
+    const blob = new Blob([gpxXml], { type: 'application/gpx+xml;charset=utf-8' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = filename;
+    document.body.appendChild(a);
+    a.click();
+    document.body.removeChild(a);
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
+
+    const skippedNote = skippedCount > 0 ? ` (${skippedCount} omesos sense coordenades vàlides)` : '';
+    const routeNote = includeRoute ? ' + ruta' : '';
+    showToast(`🧭 GPX descarregat amb ${items.length} ${items.length === 1 ? 'pessebre' : 'pessebres'}${routeNote}!${skippedNote}`);
+  };
+
+  const btnAdminExportGpx = document.getElementById('btn-admin-export-gpx');
+  if (btnAdminExportGpx) {
+    btnAdminExportGpx.addEventListener('click', () => {
+      window.adminExportGPX();
+    });
+  }
+
+  const adminGpxScopeSelect = document.getElementById('admin-gpx-scope');
+  if (adminGpxScopeSelect) {
+    adminGpxScopeSelect.addEventListener('change', () => {
+      syncAdminGpxExportUI();
+    });
+  }
+
   function renderAdminPanel() {
     syncPessebreRegistrationStatusUI();
+    syncAdminGpxExportUI();
     const pendingPoints = window.db.getPendingPoints();
     const allPoints = window.db.getPoints();
     const allUsers = window.db.getUsers().filter(u => u.role !== 'ADMIN' && u.username.toLowerCase() !== 'admin');

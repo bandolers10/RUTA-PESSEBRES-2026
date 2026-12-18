@@ -17,7 +17,7 @@
   <link href="https://fonts.googleapis.com/css2?family=Alex+Brush&family=Cinzel:wght@600;700;800;900&family=Cormorant+Garamond:ital,wght@0,600;0,700;1,400;1,600&family=Montserrat:wght@400;500;600;700;800&family=Playfair+Display:ital,wght@0,600;0,700;0,900;1,400;1,700&display=swap" rel="stylesheet">
 
   <!-- Custom CSS -->
-  <link rel="stylesheet" href="styles.css?v=20261214a">
+  <link rel="stylesheet" href="styles.css?v=20261218a">
 </head>
 <body>
 
@@ -346,7 +346,7 @@
       </div>
       <div class="modal-body">
         <!-- CONTROL D'OBERTURA / TANCAMENT DEL REGISTRE DE NOUS PESSEBRES -->
-        <div id="admin-registration-control" style="display:flex; align-items:center; justify-content:space-between; flex-wrap:wrap; gap:12px; background:#fdf8ef; border:1.5px solid #d4af37; border-radius:12px; padding:12px 16px; margin-bottom:16px;">
+        <div id="admin-registration-control" style="display:flex; align-items:center; justify-content:space-between; flex-wrap:wrap; gap:12px; background:#fdf8ef; border:1.5px solid #d4af37; border-radius:12px; padding:12px 16px; margin-bottom:12px;">
           <div style="flex:1; min-width:210px;">
             <div style="font-weight:800; font-size:0.92rem; color:#522415;" id="admin-reg-status-title">
               🟢 Registre de nous pessebres: ACTIVAT
@@ -362,6 +362,39 @@
             <button type="button" id="btn-toggle-pessebre-registration" style="background:#a31c1c; color:white; border:none; font-weight:800; font-size:0.8rem; padding:9px 14px; border-radius:9px; cursor:pointer;">
               🔒 Desactivar registre
             </button>
+          </div>
+        </div>
+
+        <!-- EXPORTACIÓ GPX DELS PUNTS DE PESSEBRES (NOMÉS ADMIN) -->
+        <div class="admin-gpx-box" id="admin-gpx-export-box">
+          <div class="admin-gpx-header">
+            <div class="admin-gpx-info">
+              <div class="admin-gpx-title">🧭 Exportar punts dels pessebres (GPX 1.1)</div>
+              <div class="admin-gpx-sub" id="admin-gpx-summary">
+                Descarrega un fitxer GPX compatible amb Garmin, Wikiloc, OsmAnd, OruxMaps i Google Earth.
+              </div>
+            </div>
+            <button type="button" class="btn-admin-gpx-download" id="btn-admin-export-gpx">
+              <span>📥</span> <span id="btn-admin-export-gpx-label">Descarregar GPX</span>
+            </button>
+          </div>
+          <div class="admin-gpx-options">
+            <label class="admin-gpx-select-wrap" for="admin-gpx-scope">
+              <span>Incloure:</span>
+              <select id="admin-gpx-scope" class="admin-gpx-select">
+                <option value="approved">Només aprovats (ruta oficial)</option>
+                <option value="approved_pending">Aprovats + Pendents</option>
+                <option value="all">Tots els pessebres</option>
+              </select>
+            </label>
+            <label class="admin-gpx-check">
+              <input type="checkbox" id="admin-gpx-numbered" checked>
+              <span>Numerar punts (#1, #2...)</span>
+            </label>
+            <label class="admin-gpx-check" title="Afegeix una ruta ordenada connectant els punts a més dels waypoints">
+              <input type="checkbox" id="admin-gpx-include-route">
+              <span>Incloure línia de ruta (&lt;rte&gt;)</span>
+            </label>
           </div>
         </div>
 
@@ -538,6 +571,6 @@
   <!-- Configuració i Base de Dades -->
   <script src="config.js"></script>
   <script src="db.js?v=20261210c"></script>
-  <script src="app.js?v=20261214a"></script>
+  <script src="app.js?v=20261218a"></script>
 </body>
 </html>

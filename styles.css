@@ -1548,6 +1548,141 @@ body.pessebre-registration-closed .btn-floating-wikiloc {
   cursor: pointer;
 }
 
+/* CAIXA D'EXPORTACIÓ GPX (NOMÉS ADMIN) */
+.admin-gpx-box {
+  background: linear-gradient(135deg, #f3faf6 0%, #eaf4ee 100%);
+  border: 1.5px solid #2a7b57;
+  border-radius: 12px;
+  padding: 13px 16px;
+  margin-bottom: 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.admin-gpx-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+
+.admin-gpx-info {
+  flex: 1;
+  min-width: 210px;
+}
+
+.admin-gpx-title {
+  font-weight: 800;
+  font-size: 0.92rem;
+  color: #143628;
+}
+
+.admin-gpx-sub {
+  font-size: 0.78rem;
+  color: #466355;
+  margin-top: 2px;
+  line-height: 1.35;
+}
+
+.btn-admin-gpx-download {
+  background: linear-gradient(135deg, #1f6b47 0%, #12422c 100%);
+  color: #fdfbf7;
+  border: 1.5px solid #d4af37;
+  border-radius: 9px;
+  padding: 9px 15px;
+  font-family: inherit;
+  font-weight: 800;
+  font-size: 0.82rem;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  white-space: nowrap;
+  box-shadow: 0 3px 10px rgba(18, 66, 44, 0.24);
+  transition: all 0.2s ease;
+}
+
+.btn-admin-gpx-download:hover:not(:disabled) {
+  background: linear-gradient(135deg, #278055 0%, #175237 100%);
+  transform: translateY(-1px);
+  box-shadow: 0 5px 14px rgba(18, 66, 44, 0.34);
+}
+
+.btn-admin-gpx-download:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+  transform: none;
+}
+
+.admin-gpx-options {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 10px 16px;
+  padding-top: 8px;
+  border-top: 1px dashed rgba(42, 123, 87, 0.3);
+}
+
+.admin-gpx-select-wrap {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 0.78rem;
+  font-weight: 700;
+  color: #1c3a2c;
+}
+
+.admin-gpx-select {
+  font-family: inherit;
+  font-size: 0.78rem;
+  font-weight: 700;
+  color: #143628;
+  background: #ffffff;
+  border: 1.5px solid #86b89e;
+  border-radius: 8px;
+  padding: 5px 10px;
+  outline: none;
+  cursor: pointer;
+}
+
+.admin-gpx-select:focus {
+  border-color: #1f6b47;
+  box-shadow: 0 0 0 2px rgba(31, 107, 71, 0.16);
+}
+
+.admin-gpx-check {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 0.78rem;
+  font-weight: 700;
+  color: #244736;
+  cursor: pointer;
+  user-select: none;
+}
+
+.admin-gpx-check input[type="checkbox"] {
+  width: 15px;
+  height: 15px;
+  accent-color: #1f6b47;
+  cursor: pointer;
+}
+
+@media (max-width: 560px) {
+  .btn-admin-gpx-download {
+    width: 100%;
+    justify-content: center;
+  }
+  .admin-gpx-select-wrap {
+    width: 100%;
+  }
+  .admin-gpx-select {
+    flex: 1;
+  }
+}
+
 /* --------------------------------------------------------------------------
    USER PROFILE
    -------------------------------------------------------------------------- */
